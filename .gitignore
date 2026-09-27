@@ -1,0 +1,23 @@
+# Environment variables
+.env
+
+# Python cache & temporary files
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+
+# Local SQLite Databases (מומלץ לא להעלות ל-GitHub כדי שהנתונים לא יידרסו)
+*.db
+*.sqlite
+*.sqlite3
+
+# Virtual Environments
+venv/
+env/
+ENV/
+
+# OS specific files
+.DS_Store
+Thumbs.db

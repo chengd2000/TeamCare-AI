@@ -1,0 +1,59 @@
+import requests
+import os
+import sqlite3
+import streamlit as st
+from datetime import datetime
+from dotenv import load_dotenv 
+import re
+
+load_dotenv()
+
+TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN")
+TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID")
+
+UPLOAD_DIR = "uploads"
+
+def save_uploaded_file(uploaded_file):
+    """שומר את הקובץ שהועלה לתיקיית uploads ומחזיר את הנתיב"""
+    if uploaded_file is not None:
+        if not os.path.exists(UPLOAD_DIR):
+            os.makedirs(UPLOAD_DIR)
+        
+        timestamp = datetime.now().strftime("%Y%md%H%M%S")
+        file_path = os.path.join(UPLOAD_DIR, f"{timestamp}_{uploaded_file.name}")
+        
+        with open(file_path, "wb") as f:
+            f.write(uploaded_file.getbuffer())
+        return file_path
+    return ""
+
+def send_telegram_alert(message):
+    if not TELEGRAM_TOKEN or not TELEGRAM_CHAT_ID:
+        return
+    url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
+    payload = {"chat_id": TELEGRAM_CHAT_ID, "text": message, "parse_mode": "HTML"}
+    try:
+        requests.post(url, json=payload)
+    except Exception as e:
+        st.error(f"שגיאה בשליחת טלגרם: {e}")
+
+def log_access(status, details=""):
+    conn = sqlite3.connect('teamcare_data.db')
+    c = conn.cursor()
+    now = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
+    c.execute("INSERT INTO access_logs (login_time, access_status, details) VALUES (?, ?, ?)", 
+              (now, status, details))
+    conn.commit()
+    conn.close()
+
+def is_valid_employee_id(pid):
+    """בודק אם מספר העובד תקין (למשל 5 עד 8 ספרות)"""
+    pid = pid.strip()
+    return bool(re.fullmatch(r'\d{5,8}', pid))
+
+def validate_file_size(uploaded_file, max_mb=5):
+    """בודק שגודל הקובץ לא עולה על המותר"""
+    if uploaded_file is None:
+        return True
+    file_size_mb = uploaded_file.size / (1024 * 1024)
+    return file_size_mb <= max_mb
