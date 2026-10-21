@@ -16,6 +16,11 @@ def init_db():
                    history TEXT DEFAULT '', file_path TEXT DEFAULT '',
                    department TEXT DEFAULT 'כללי')''')
     
+    # טבלה חדשה לשמירת מסמכי מדיניות ארגונית עבור ה-RAG
+    c.execute('''CREATE TABLE IF NOT EXISTS policies 
+                  (id INTEGER PRIMARY KEY AUTOINCREMENT, 
+                   title TEXT, content TEXT, uploaded_date TEXT)''')
+    
     # בדיקה ווידוא שהעמודה department קיימת בטבלאות קיימות (Migration במידת הצורך)
     try:
         c.execute("ALTER TABLE reports ADD COLUMN department TEXT DEFAULT 'כללי'")
@@ -41,6 +46,25 @@ def save_to_db(entry):
                entry['טקסט_מקור'], entry['sentiment'], initial_history, entry.get('file_path', ''), entry.get('department', 'כללי')))
     conn.commit()
     conn.close()
+
+def save_policy_to_db(title, content):
+    """שומר מקטע מתוך מסמך מדיניות ארגונית לבסיס הנתונים לצורך שליפת RAG"""
+    conn = sqlite3.connect(DB_NAME)
+    c = conn.cursor()
+    upload_date = datetime.now().strftime("%d/%m/%Y %H:%M")
+    c.execute("INSERT INTO policies (title, content, uploaded_date) VALUES (?, ?, ?)", (title, content, upload_date))
+    conn.commit()
+    conn.close()
+
+def load_all_policies():
+    """טוען את כל מסמכי המדיניות והנהלים לצורך חיפוש ושליפה"""
+    conn = sqlite3.connect(DB_NAME)
+    try:
+        df = pd.read_sql_query("SELECT * FROM policies", conn)
+    except Exception:
+        df = pd.DataFrame(columns=['id', 'title', 'content', 'uploaded_date'])
+    conn.close()
+    return df
 
 def update_status_with_note(report_id, new_status, manager_note):
     conn = sqlite3.connect(DB_NAME)

@@ -31,44 +31,50 @@ def analyze_report(user_text):
             raise e
     return None
 
-def answer_manager_question(question, reports_df):
-    try:
-        cols_to_drop = ['history', 'file_path', 'personal_id']
-        available_cols = [c for c in cols_to_drop if c in reports_df.columns]
-        data_summary = reports_df.drop(columns=available_cols).to_string()
-        
-        model = genai.GenerativeModel('gemini-flash-lite-latest')
-        prompt = f"""You are an enterprise HR advisor and executive analytics assistant. 
-        Based on the following employee report data, answer the manager's question with precise insights, trends, and recommendations.
-        
-        DATA:
-        {data_summary}
-        
-        QUESTION: {question}
-        
-        Answer in Hebrew clearly, professionally and concisely."""
-        
-        response = model.generate_content(prompt)
-        return response.text
-    except Exception as e:
-        return f"שגיאה במנוע ה-AI: {e}"
+def retrieve_relevant_policies(question, policies_df):
+    """מנגנון RAG בסיסי לשליפת סעיפי מדיניות רלוונטיים מתוך מסמכי החברה בהתאם לשאלה"""
+    if policies_df.empty:
+        return "אין עדיין מסמכי מדיניות או נהלים שהועלו למערכת."
+    
+    # חיפוש מילות מפתח פשוט ויעיל או מחזור כלל הנהלים אם השאלה כללית
+    relevant_texts = []
+    q_words = set(question.lower().split())
+    
+    for _, row in policies_df.iterrows():
+        content = row['content']
+        title = row['title']
+        # בדיקת התאמה לפי מילות מפתח או הבאת הכל אם המאגר קטן
+        score = sum(1 for word in q_words if word in content.lower())
+        relevant_texts.append((score, f"--- נוהל: {title} ---\n{content}"))
+    
+    # מיון לפי רלוונטיות והחזרת המקטעים המובילים
+    relevant_texts.sort(key=lambda x: x[0], reverse=True)
+    top_policies = [item[1] for item in relevant_texts[:3]]  
+    
+    return "\n\n".join(top_policies)
 
-def create_chat_session(reports_df):
-    """יוצר סשן צ'אט אינטראקטיבי עם ה-AI המבוסס על נתוני הפניות"""
+def create_chat_session_with_rag(reports_df, policies_df):
+    """יוצר סשן צ'אט אינטראקטיבי המשלב גם נתוני פניות וגם נהלי חברה (RAG)"""
     try:
         cols_to_drop = ['history', 'file_path', 'personal_id']
         available_cols = [c for c in cols_to_drop if c in reports_df.columns]
         data_summary = reports_df.drop(columns=available_cols).to_string()
         
+        # איסוף ראשוני של כלל הנהלים כהקשר מערכתי
+        policies_summary = "\n".join([f"שם מסמך: {r['title']}\nתוכן: {r['content']}" for _, r in policies_df.iterrows()]) if not policies_df.empty else "אין מסמכים"
+
         model = genai.GenerativeModel('gemini-flash-lite-latest')
         chat = model.start_chat(history=[])
         
-        # הודעת הקשר ראשונית לבוט
-        initial_context = f"""You are an enterprise HR advisor and executive analytics assistant. 
-        You have access to the following employee report data:
+        initial_context = f"""You are an enterprise HR advisor and executive analytics assistant with access to company policies and employee reports.
+        
+        COMPANY POLICIES & GUIDELINES (RAG Base):
+        {policies_summary}
+        
+        EMPLOYEE REPORTS DATA:
         {data_summary}
         
-        Answer the manager's questions in Hebrew clearly, professionally, and concisely, keeping context from previous messages in the conversation."""
+        Answer the manager's questions in Hebrew clearly, professionally, and concisely, leveraging both the company policies and employee report data when applicable."""
         
         chat.send_message(initial_context)
         return chat

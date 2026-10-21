@@ -119,15 +119,17 @@ if mode == "📝 דיווח / משוב עובד":
 # --- ממשק מנהל / HR ---
 elif mode == "🔐 כניסת מנהל / HR":
     if access_granted:
-        tab_main, tab_charts, tab_pdf, tab_logs, tab_ask = st.tabs([
+        tab_main, tab_charts, tab_pdf, tab_rag, tab_logs, tab_ask = st.tabs([
             "📊 לוח בקרה", 
             "📈 ניתוח ויזואלי", 
             "📄 דוח מנהלים PDF",
+            "📚 ניהול נהלים (RAG)",
             "📜 לוגי כניסה ופעולות", 
             "💬 שאל את הנתונים"
         ])
         
         df_raw = db.load_all_reports()
+        df_policies = db.load_all_policies()
 
         with tab_main:
             st.header("📊 לוח ניהול רווחה ומשאבי אנוש")
@@ -236,6 +238,30 @@ elif mode == "🔐 כניסת מנהל / HR":
             else:
                 st.warning("אין נתונים להפקת דוח.")
 
+        with tab_rag:
+            st.header("📚 העלאה וניהול נהלי חברה (בסיס ידע RAG)")
+            st.write("העלה לכאן מסמכי מדיניות ארגונית, ספרי עובד או נוהלי רווחה כדי שה-AI ישתמש בהם במענה לשאלות מנהלים.")
+            
+            with st.form("policy_upload_form", clear_on_submit=True):
+                policy_title = st.text_input("כותרת המסמך או הנוהל (למשל: 'נוהל חופשות והיעדרויות 2026')")
+                policy_text_content = st.text_area("תוכן הנוהל המלא / סעיפים מרכזיים:", height=200, placeholder="הדבק כאן את הטקסט מתוך מסמך המדיניות...")
+                submit_policy = st.form_submit_button("שמור נוהל בבסיס הידע החכם")
+                
+                if submit_policy:
+                    if policy_title and policy_text_content:
+                        db.save_policy_to_db(policy_title, policy_text_content)
+                        st.success(f"✅ הנוהל '{policy_title}' נוסף בהצלחה לבסיס הידע של ה-RAG!")
+                        st.rerun()
+                    else:
+                        st.error("⚠️ נא למלא את כותרת המסמך ואת תוכנו.")
+            
+            st.divider()
+            st.subheader("📋 נהלים ומסמכים קיימים במערכת")
+            if not df_policies.empty:
+                st.dataframe(df_policies[['id', 'title', 'uploaded_date']], use_container_width=True)
+            else:
+                st.info("עדיין לא הועלו נהלים למערכת.")
+
         with tab_logs:
             st.subheader("📜 היסטוריית כניסות ופעולות")
             logs_df = db.load_access_logs()
@@ -243,20 +269,20 @@ elif mode == "🔐 כניסת מנהל / HR":
                 st.dataframe(logs_df, use_container_width=True)
 
         with tab_ask:
-            st.header("💬 צ'אט תובנות AI על נתוני הארגון")
-            st.write("ניהול שיחה אינטראקטיבית עם ה-AI על נתוני הפניות והמגמות בארגון.")
+            st.header("💬 צ'אט תובנות AI משולב RAG")
+            st.write("ניהול שיחה אינטראקטיבית עם ה-AI על נתוני הפניות **בשילוב נהלי ומסמכי החברה**.")
             
             # אתחול היסטוריית הצ'אט ב-session state אם אינה קיימת
             if "chat_history" not in st.session_state:
                 st.session_state.chat_history = []
             if "ai_chat_session" not in st.session_state and not df_raw.empty:
-                st.session_state.ai_chat_session = ai.create_chat_session(df_raw)
+                st.session_state.ai_chat_session = ai.create_chat_session_with_rag(df_raw, df_policies)
 
             # כפתור איפוס שיחה
             if st.button("🔄 התחל שיחה מחדש"):
                 st.session_state.chat_history = []
                 if not df_raw.empty:
-                    st.session_state.ai_chat_session = ai.create_chat_session(df_raw)
+                    st.session_state.ai_chat_session = ai.create_chat_session_with_rag(df_raw, df_policies)
                 st.rerun()
 
             # הצגת הודעות קודמות בצ'אט
@@ -266,7 +292,7 @@ elif mode == "🔐 כניסת מנהל / HR":
 
             # טופס הזנה שמופיע באופן טבעי בסוף ההיסטוריה
             with st.form(key="chat_form", clear_on_submit=True):
-                prompt = st.text_input("שאל את ה-AI על הפניות, המגמות או המלצות לטיפול...")
+                prompt = st.text_input("שאל את ה-AI על הנהלים, הפניות או המלצות לטיפול...")
                 submit_chat = st.form_submit_button("שלח שאלה")
 
             if submit_chat and prompt:
@@ -274,7 +300,11 @@ elif mode == "🔐 כניסת מנהל / HR":
                 
                 if "ai_chat_session" in st.session_state and st.session_state.ai_chat_session:
                     try:
-                        response = st.session_state.ai_chat_session.send_message(prompt)
+                        # שליפת קטעי נוהל רלוונטיים באמצעות ה-RAG והזרקתם לשאלה הנוכחית
+                        relevant_policy_snippet = ai.retrieve_relevant_policies(prompt, df_policies)
+                        enriched_prompt = f"שאלה מהמנהל: {prompt}\n\n[הקשר מתוך נהלי החברה הרלוונטיים לשאלה]:\n{relevant_policy_snippet}"
+                        
+                        response = st.session_state.ai_chat_session.send_message(enriched_prompt)
                         ai_response = response.text
                     except Exception as e:
                         ai_response = f"שגיאה בקבלת מענה מה-AI: {e}"
@@ -282,7 +312,7 @@ elif mode == "🔐 כניסת מנהל / HR":
                     ai_response = "אין נתונים זמינים או שסשן הצ'אט אינו פעיל."
                 
                 st.session_state.chat_history.append({"role": "assistant", "content": ai_response})
-                utils.log_access("צ'אט AI", f"שאלה: {prompt}")
+                utils.log_access("צ'אט AI משולב RAG", f"שאלה: {prompt}")
                 st.rerun()
     else:
         st.warning("אנא הזן קוד גישה כדי לצפות במידע רגיש.")
