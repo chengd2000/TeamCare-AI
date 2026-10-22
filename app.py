@@ -112,7 +112,7 @@ if mode == "📝 דיווח / משוב עובד":
                                 )
                                 utils.send_telegram_alert(alert_text)
                         else:
-                            st.error("⚠️ לא ניתן היה לנתח את הפנייה באופן תקין. ייתכן שהתקבל מבנה פלט שגוי מה-AI לאחר מספר נסיונות, אנא נסה שנית.")
+                            st.error("⚠️ לא ניתן היה לנתח את הפנייה. ייתכן שחלה חריגת מכסה (Rate Limit) או שהתקבל מבנה פלט שגוי מה-AI לאחר מספר נסיונות, אנא נסה שנית בעוד דקה.")
                     except Exception as e:
                         st.error(f"שגיאה בעיבוד הנתונים: {e}")
 
@@ -298,18 +298,20 @@ elif mode == "🔐 כניסת מנהל / HR":
             if submit_chat and prompt:
                 st.session_state.chat_history.append({"role": "user", "content": prompt})
                 
-                if "ai_chat_session" in st.session_state and st.session_state.ai_chat_session:
-                    try:
-                        # שליפת קטעי נוהל רלוונטיים באמצעות ה-RAG והזרקתם לשאלה הנוכחית
-                        relevant_policy_snippet = ai.retrieve_relevant_policies(prompt, df_policies)
-                        enriched_prompt = f"שאלה מהמנהל: {prompt}\n\n[הקשר מתוך נהלי החברה הרלוונטיים לשאלה]:\n{relevant_policy_snippet}"
-                        
-                        response = st.session_state.ai_chat_session.send_message(enriched_prompt)
-                        ai_response = response.text
-                    except Exception as e:
-                        ai_response = f"שגיאה בקבלת מענה מה-AI: {e}"
-                else:
-                    ai_response = "אין נתונים זמינים או שסשן הצ'אט אינו פעיל."
+                # הוספת ספינר טעינה בזמן שה-AI ו-RAG עובדים
+                with st.spinner("🤖 ה-AI מעבד את השאלה ומחפש בנהלי החברה..."):
+                    if "ai_chat_session" in st.session_state and st.session_state.ai_chat_session:
+                        try:
+                            # שליפת קטעי נוהל רלוונטיים באמצעות ה-RAG והזרקתם לשאלה הנוכחית
+                            relevant_policy_snippet = ai.retrieve_relevant_policies(prompt, df_policies)
+                            enriched_prompt = f"שאלה מהמנהל: {prompt}\n\n[הקשר מתוך נהלי החברה הרלוונטיים לשאלה]:\n{relevant_policy_snippet}"
+                            
+                            response = st.session_state.ai_chat_session.send_message(enriched_prompt)
+                            ai_response = response.text
+                        except Exception as e:
+                            ai_response = f"שגיאה בקבלת מענה מה-AI: {e}"
+                    else:
+                        ai_response = "אין נתונים זמינים או שסשן הצ'אט אינו פעיל."
                 
                 st.session_state.chat_history.append({"role": "assistant", "content": ai_response})
                 utils.log_access("צ'אט AI משולב RAG", f"שאלה: {prompt}")
