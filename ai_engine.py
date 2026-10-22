@@ -7,6 +7,41 @@ from dotenv import load_dotenv
 load_dotenv()
 genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
 
+def validate_ai_response(data):
+    """מוודא שתשובת ה-AI עומדת בכללים העסקיים והטווחים המותרים"""
+    if not isinstance(data, dict):
+        return None
+        
+    # בדיקת שדות חובה
+    required_fields = ["category", "urgency", "confidence", "summary", "action_item", "sentiment"]
+    for field in required_fields:
+        if field not in data:
+            return None
+            
+    # בדיקת קטגוריות מותרות
+    valid_categories = ["Financial", "Career", "Family", "Mental", "Logistics", "Medical"]
+    if data.get("category") not in valid_categories:
+        return None
+        
+    # בדיקת טווחים מספרים וטיפוסים
+    urgency = data.get("urgency")
+    if not isinstance(urgency, int) or not (1 <= urgency <= 10):
+        return None
+        
+    confidence = data.get("confidence")
+    if not isinstance(confidence, int) or not (0 <= confidence <= 100):
+        return None
+        
+    sentiment = data.get("sentiment")
+    if not isinstance(sentiment, int) or not (1 <= sentiment <= 5):
+        return None
+        
+    # בדיקה ששדות הטקסט אינם ריקים
+    if not str(data.get("summary", "")).strip() or not str(data.get("action_item", "")).strip():
+        return None
+        
+    return data
+
 def analyze_report(user_text):
     model_names = ['gemini-flash-lite-latest']
     for name in model_names:
@@ -24,10 +59,19 @@ def analyze_report(user_text):
             }}"""
             response = model.generate_content(prompt)
             clean_json = re.sub(r'```json|```', '', response.text).strip()
-            return json.loads(clean_json)
+            
+            parsed_data = json.loads(clean_json)
+            
+            # הפעלת שכבת הוולידציה העסקית
+            validated_data = validate_ai_response(parsed_data)
+            return validated_data
+            
         except Exception as e:
             if "429" in str(e):
                 continue
+            # טיפול בשגיאת פענוח JSON או שגיאות אחרות
+            if isinstance(e, json.JSONDecodeError):
+                return None
             raise e
     return None
 
