@@ -42,7 +42,7 @@ def validate_ai_response(data):
         
     return data
 
-def analyze_report(user_text, max_retries=2):
+def analyze_report(user_text, max_retries=3):
     """מנתח את הפנייה באמצעות ה-AI עם מנגנון נסיונות חוזרים (Retry) והתאוששות מושכלת"""
     model_names = ['gemini-flash-lite-latest']
     for name in model_names:
@@ -73,13 +73,15 @@ def analyze_report(user_text, max_retries=2):
                 # אם הוולידציה נכשלה, הלולאה תנסה שוב בנסיון הבא
                 
             except Exception as e:
-                if "429" in str(e):
-                    break # חריגת מכסה (Rate Limit) - אין טעם לנסות שוב מיד, נעבור החוצה
+                error_str = str(e)
+                if "429" in error_str or "ResourceExhausted" in error_str:
+                    break  # חריגת מכסה (Rate Limit) - אין טעם לנסות שוב מיד, נעבור החוצה
                 if isinstance(e, json.JSONDecodeError):
-                    continue # שגיאת פענוח JSON - ניתן לתת צ'אנס נוסף בנסיון הבא
-                # עבור שגיאות אחרות ניתן להמשיך או לזרוק לפי הצורך
+                    continue  # שגיאת פענוח JSON - ניתן לתת צ'אנס נוסף בנסיון הבא
+                
+                # עבור שגיאות אחרות בניסיון האחרון נזרוק או נחזיר None
                 if attempt == max_retries - 1:
-                    raise e
+                    break
                     
     return None
 
