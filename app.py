@@ -112,7 +112,7 @@ if mode == "📝 דיווח / משוב עובד":
                                 )
                                 utils.send_telegram_alert(alert_text)
                         else:
-                            st.error("מכסת ה-AI הסתיימה. נסה שנית בעוד דקה.")
+                            st.error("⚠️ לא ניתן היה לנתח את הפנייה באופן תקין. ייתכן שהתקבל מבנה פלט שגוי מה-AI לאחר מספר נסיונות, אנא נסה שנית.")
                     except Exception as e:
                         st.error(f"שגיאה בעיבוד הנתונים: {e}")
 

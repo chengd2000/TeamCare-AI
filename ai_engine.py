@@ -42,37 +42,45 @@ def validate_ai_response(data):
         
     return data
 
-def analyze_report(user_text):
+def analyze_report(user_text, max_retries=2):
+    """מנתח את הפנייה באמצעות ה-AI עם מנגנון נסיונות חוזרים (Retry) והתאוששות מושכלת"""
     model_names = ['gemini-flash-lite-latest']
     for name in model_names:
-        try:
-            model = genai.GenerativeModel(name)
-            prompt = f"""Analyze this employee report/feedback: "{user_text}". 
-            Return ONLY JSON:
-            {{
-                "category": "Financial/Career/Family/Mental/Logistics/Medical", 
-                "urgency": 1-10, 
-                "confidence": 0-100,
-                "summary": "Hebrew summary", 
-                "action_item": "Hebrew recommendation",
-                "sentiment": 1-5
-            }}"""
-            response = model.generate_content(prompt)
-            clean_json = re.sub(r'```json|```', '', response.text).strip()
-            
-            parsed_data = json.loads(clean_json)
-            
-            # הפעלת שכבת הוולידציה העסקית
-            validated_data = validate_ai_response(parsed_data)
-            return validated_data
-            
-        except Exception as e:
-            if "429" in str(e):
-                continue
-            # טיפול בשגיאת פענוח JSON או שגיאות אחרות
-            if isinstance(e, json.JSONDecodeError):
-                return None
-            raise e
+        for attempt in range(max_retries):
+            try:
+                model = genai.GenerativeModel(name)
+                prompt = f"""Analyze this employee report/feedback: "{user_text}". 
+                Return ONLY JSON:
+                {{
+                    "category": "Financial/Career/Family/Mental/Logistics/Medical", 
+                    "urgency": 1-10, 
+                    "confidence": 0-100,
+                    "summary": "Hebrew summary", 
+                    "action_item": "Hebrew recommendation",
+                    "sentiment": 1-5
+                }}"""
+                response = model.generate_content(prompt)
+                clean_json = re.sub(r'```json|```', '', response.text).strip()
+                
+                parsed_data = json.loads(clean_json)
+                
+                # הפעלת שכבת הוולידציה העסקית
+                validated_data = validate_ai_response(parsed_data)
+                
+                if validated_data is not None:
+                    return validated_data  # הצלחנו לקבל פלט תקין לחלוטין!
+                
+                # אם הוולידציה נכשלה, הלולאה תנסה שוב בנסיון הבא
+                
+            except Exception as e:
+                if "429" in str(e):
+                    break # חריגת מכסה (Rate Limit) - אין טעם לנסות שוב מיד, נעבור החוצה
+                if isinstance(e, json.JSONDecodeError):
+                    continue # שגיאת פענוח JSON - ניתן לתת צ'אנס נוסף בנסיון הבא
+                # עבור שגיאות אחרות ניתן להמשיך או לזרוק לפי הצורך
+                if attempt == max_retries - 1:
+                    raise e
+                    
     return None
 
 def retrieve_relevant_policies(question, policies_df):
