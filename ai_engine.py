@@ -2,6 +2,7 @@ import google.generativeai as genai
 import os
 import json
 import re
+import time
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -43,8 +44,9 @@ def validate_ai_response(data):
     return data
 
 def analyze_report(user_text, max_retries=3):
-    """מנתח את הפנייה באמצעות ה-AI עם מנגנון נסיונות חוזרים (Retry) והתאוששות מושכלת"""
+    """מנתח את הפנייה באמצעות ה-AI עם מנגנון נסיונות חוזרים (Retry) והתאוששות מושכלת לפי סוג השגיאה"""
     model_names = ['gemini-flash-lite-latest']
+    
     for name in model_names:
         for attempt in range(max_retries):
             try:
@@ -59,6 +61,7 @@ def analyze_report(user_text, max_retries=3):
                     "action_item": "Hebrew recommendation",
                     "sentiment": 1-5
                 }}"""
+                
                 response = model.generate_content(prompt)
                 clean_json = re.sub(r'```json|```', '', response.text).strip()
                 
@@ -70,16 +73,23 @@ def analyze_report(user_text, max_retries=3):
                 if validated_data is not None:
                     return validated_data  # הצלחנו לקבל פלט תקין לחלוטין!
                 
-                # אם הוולידציה נכשלה, הלולאה תנסה שוב בנסיון הבא
-                
             except Exception as e:
                 error_str = str(e)
-                if "429" in error_str or "ResourceExhausted" in error_str:
-                    break  # חריגת מכסה (Rate Limit) - אין טעם לנסות שוב מיד, נעבור החוצה
-                if isinstance(e, json.JSONDecodeError):
-                    continue  # שגיאת פענוח JSON - ניתן לתת צ'אנס נוסף בנסיון הבא
                 
-                # עבור שגיאות אחרות בניסיון האחרון נזרוק או נחזיר None
+                # 1. טיפול בשגיאת 429 / Rate Limit (המתנה הדרגתית וניסיון חוזר עד המכסה)
+                if "429" in error_str or "ResourceExhausted" in error_str:
+                    if attempt < max_retries - 1:
+                        time.sleep(2 * (attempt + 1))  # Exponential Backoff
+                        continue
+                    else:
+                        break  # מוצו הניסיונות
+                
+                # 2. טיפול ב-JSON לא תקין או שגיאת תקשורת זמנית -> ניסיון חוזר
+                if isinstance(e, json.JSONDecodeError) or "connection" in error_str.lower():
+                    if attempt < max_retries - 1:
+                        continue
+                
+                # עבור שגיאות אחרות בניסיון האחרון נצא מהלולאה ונחזיר None
                 if attempt == max_retries - 1:
                     break
                     
