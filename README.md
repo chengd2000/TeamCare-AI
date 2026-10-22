@@ -14,6 +14,7 @@
 
 - **📝 Smart Employee Portal:** Allows employees to submit feedback or requests across various categories (Financial, Career, Family, Mental Wellbeing, Logistics, Medical) with file attachment support (`PDF`, `PNG`, `JPG`, `JPEG`).
 - **🤖 AI-Powered Analysis:** Automatically extracts summaries, actionable recommendations, confidence scores, urgency levels (1-10), and sentiment scores using **Google Gemini**.
+- **🛡️ Robust AI Validation & Recovery**: Implements a dedicated validation and retry layer that enforces business rules (whitelist categories, strict numerical ranges, non-empty text fields) and recovers gracefully from malformed LLM outputs.
 - **🚨 Automated Alerts:** Sends instant real-time Telegram alerts for high-urgency reports ($\ge 8$).
 - **📊 Executive Dashboard (HR View):**
   - Real-time metrics and KPI tracking.
@@ -22,7 +23,7 @@
 - **📚 RAG-Powered Company Policies Management:** Allows HR managers to upload, store, and manage official company policies, handbooks, and guidelines directly within the system's knowledge base.
 - **💬 AI Chat Assistant (RAG Enabled):** Interactive conversational interface allowing managers to query organizational data _and_ official company policies simultaneously for precise, context-aware insights.
 - **📈 Visual Analytics & PDF Reports:** Generates visual Plotly charts and exports fully formatted executive PDF reports with native Hebrew text support.
-- **🛡️ Security & Auditing:** Secure access control with encrypted admin credentials and comprehensive access logs.
+- **🔒 Security & Auditing:** Secure access control with encrypted admin credentials and comprehensive access logs.
 
 ---
 
@@ -42,7 +43,7 @@
 teamcare-ai/
 │
 ├── app.py              # Main Streamlit application entry point (includes Employee, Dashboard, RAG management, and Chat tabs)
-├── ai_engine.py        # Gemini AI analysis, Q&A, chat sessions, and RAG policy retrieval logic
+├── ai_engine.py        # Gemini AI analysis, Q&A, chat sessions, validation, and RAG policy retrieval logic
 ├── style_utils.py      # Custom CSS styling, theme configuration, and headers
 ├── pdf_utils.py        # Executive PDF report generator with full Hebrew support
 ├── database.py         # Database initialization (reports, access logs, policies) and data management
