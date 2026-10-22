@@ -47,7 +47,10 @@ def log_access(status, details=""):
     conn.close()
 
 def is_valid_employee_id(pid):
-    """בודק אם מספר העובד תקין (למשל 5 עד 8 ספרות)"""
+    """בודק אם מספר העובד תקין: 5 עד 8 ספרות."""
+    if not isinstance(pid, str):
+        return False
+
     pid = pid.strip()
     return bool(re.fullmatch(r'\d{5,8}', pid))
 
