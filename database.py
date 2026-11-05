@@ -16,17 +16,15 @@ def init_db():
                   history TEXT DEFAULT '', file_path TEXT DEFAULT '',
                   department TEXT DEFAULT 'כללי')''')
     
-    # טבלה חדשה לשמירת מסמכי מדיניות ארגונית עבור ה-RAG
     c.execute('''CREATE TABLE IF NOT EXISTS policies 
                  (id INTEGER PRIMARY KEY AUTOINCREMENT, 
                   title TEXT, content TEXT, uploaded_date TEXT)''')
     
-    # בדיקה ווידוא שהעמודה department קיימת בטבלאות קיימות (Migration במידת הצורך)
     try:
         c.execute("ALTER TABLE reports ADD COLUMN department TEXT DEFAULT 'כללי'")
         conn.commit()
     except sqlite3.OperationalError:
-        pass # העמודה כבר קיימת
+        pass
 
     c.execute('''CREATE TABLE IF NOT EXISTS access_logs 
                  (id INTEGER PRIMARY KEY AUTOINCREMENT, 
@@ -38,8 +36,6 @@ def save_to_db(entry):
     conn = sqlite3.connect(DB_NAME)
     c = conn.cursor()
     initial_history = f"[{entry['תאריך']}] פנייה נוצרה. סטטוס: חדש."
-    
-    # תמיכה בשליפת המחלקה בין אם נשלח המפתח 'מחלקה' (עברית) או 'department' (אנגלית)
     dept = entry.get('מחלקה', entry.get('department', 'כללי'))
     
     c.execute("""INSERT INTO reports 
@@ -52,7 +48,6 @@ def save_to_db(entry):
     conn.close()
 
 def save_policy_to_db(title, content):
-    """שומר מקטע מתוך מסמך מדיניות ארגונית לבסיס הנתונים לצורך שליפת RAG"""
     conn = sqlite3.connect(DB_NAME)
     c = conn.cursor()
     upload_date = datetime.now().strftime("%d/%m/%Y %H:%M")
@@ -61,7 +56,6 @@ def save_policy_to_db(title, content):
     conn.close()
 
 def load_all_policies():
-    """טוען את כל מסמכי המדיניות והנהלים לצורך חיפוש ושליפה"""
     conn = sqlite3.connect(DB_NAME)
     try:
         df = pd.read_sql_query("SELECT * FROM policies", conn)
@@ -81,7 +75,6 @@ def update_status_with_note(report_id, new_status, manager_note):
     new_entry = f"\n[{now}] סטטוס שונה ל: {new_status}. הערה: {manager_note}"
     updated_history = current_history + new_entry
     
-    # עדכון גם של הסטטוס וגם של ציר הזמן
     c.execute("UPDATE reports SET status = ?, history = ? WHERE id = ?", (new_status, updated_history, report_id))
     conn.commit()
     conn.close()

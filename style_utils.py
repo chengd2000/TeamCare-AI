@@ -1,7 +1,7 @@
 import streamlit as st
 
 def apply_custom_style():
-    """מזריק CSS ברמת פרימיום Light Mode: רקע נקי, רשת הייטק עדינה, כרטיסי זכוכית וצלליות רכות"""
+    """מזריק CSS ברמת פרימיום Light Mode: רקע נקי, רשת הייטק עדינה, כרטיסי זכוכית וצלליות רכות ותמיכת RTL מלאה לצ'אט"""
     custom_css = """
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Assistant:wght@300;400;500;600;700;800&display=swap');
@@ -21,7 +21,7 @@ def apply_custom_style():
         html, body, [data-testid="stAppViewContainer"] {
             font-family: 'Assistant', sans-serif !important;
             direction: rtl;
-            text-align: center !important;
+            text-align: right !important;
             color: #0f172a;
         }
 
@@ -117,6 +117,26 @@ def apply_custom_style():
             width: 100% !important;
             color: #0f172a !important;
             font-weight: 700;
+        }
+
+        /* --- יישור בועות הצ'אט ותבליטים מימין לשמאל (RTL) --- */
+        [data-testid="stChatMessage"] {
+            direction: rtl !important;
+            text-align: right !important;
+        }
+
+        [data-testid="stChatMessage"] p, 
+        [data-testid="stChatMessage"] li, 
+        [data-testid="stChatMessage"] ul,
+        [data-testid="stChatMessage"] ol {
+            direction: rtl !important;
+            text-align: right !important;
+        }
+
+        [data-testid="stChatMessage"] ul, 
+        [data-testid="stChatMessage"] ol {
+            padding-right: 1.5rem !important;
+            padding-left: 0 !important;
         }
 
         /* --- לשוניות (Tabs) בעיצוב נקי ומרחף --- */

@@ -1,12 +1,12 @@
 # TeamCare AI 🏢🤖
 
-> An enterprise-grade employee welfare, feedback management, and executive decision-making platform powered by Google Gemini AI, Streamlit, and RAG architecture.
+> An enterprise-grade employee welfare, feedback management, and executive decision-making platform powered by Google Gemini AI, Streamlit, and a advanced Semantic RAG architecture.
 
 ---
 
 ## 🌟 Overview
 
-**TeamCare AI** is an intelligent HR and organizational wellbeing platform designed to bridge the gap between employees and management. By leveraging advanced generative AI models and **RAG (Retrieval-Augmented Generation)**, the system automatically analyzes employee feedback, categorizes concerns, calculates urgency scores and sentiment metrics, and provides executives with deep operational insights through interactive dashboards, visual analytics, and a conversational AI assistant grounded in both live reports and official company policies.
+**TeamCare AI** is an intelligent HR and organizational wellbeing platform designed to bridge the gap between employees and management. By leveraging advanced generative AI models and **Semantic RAG (Retrieval-Augmented Generation)** utilizing Google's `text-embedding-004` and Meta's **FAISS** vector similarity search, the system automatically analyzes employee feedback, categorizes concerns, calculates urgency scores and sentiment metrics, and provides executives with deep operational insights through interactive dashboards, visual analytics, and a conversational AI assistant grounded in both live reports and dynamically indexed company policies.
 
 ---
 
@@ -20,18 +20,19 @@
   - Real-time metrics and KPI tracking.
   - Critical issues triage and status tracking (New, In Progress, Closed) with full audit trails (Audit Trail).
   - Advanced filtering and search capabilities (including department filtering).
-- **📚 RAG-Powered Company Policies Management:** Allows HR managers to upload, store, and manage official company policies, handbooks, and guidelines directly within the system's knowledge base.
-- **💬 AI Chat Assistant (RAG Enabled):** Interactive conversational interface allowing managers to query organizational data _and_ official company policies simultaneously for precise, context-aware insights.
-- **📈 Visual Analytics & PDF Reports:** Generates visual Plotly charts and exports fully formatted executive PDF reports with native Hebrew text support.
+- **📚 Semantic RAG Company Policies Management:** Allows HR managers to upload, store, and manage official company policies, handbooks, and guidelines directly within the system's vector-indexed knowledge base.
+- **💬 AI Chat Assistant (Semantic RAG Enabled):** Interactive conversational interface allowing managers to query organizational data _and_ official company policies simultaneously via real-time FAISS vector indexing and textual fallback.
+- **📈 Visual Analytics & PDF Reports:** Generates visual Plotly charts and exports fully formatted executive PDF reports with native Hebrew text support and RTL layout consistency.
 - **🔒 Security & Auditing:** Secure access control with encrypted admin credentials and comprehensive access logs.
 
 ---
 
 ## 🛠️ Tech Stack
 
-- **Frontend & UI:** Streamlit (Custom Light Mode, Glassmorphism CSS styling, responsive layout).
-- **AI / LLM:** Google Generative AI (`gemini-flash-lite-latest`, Chat sessions with RAG context enrichment).
-- **Data Processing & Storage:** Pandas, SQLite (`teamcare_data.db` with relational tables for reports, logs, and policies).
+- **Frontend & UI:** Streamlit (Custom Light Mode, Glassmorphism CSS styling, responsive layout, full RTL support for chat bubbles and lists).
+- **AI / LLM & Embeddings:** Google Generative AI (`gemini-flash-lite-latest`, `models/text-embedding-004`).
+- **Vector Search:** Meta FAISS (`IndexFlatL2`) for semantic similarity retrieval.
+- **Data Processing & Storage:** Pandas, NumPy, SQLite (`teamcare_data.db` with relational tables for reports, logs, and policies).
 - **Reporting & Export:** FPDF (with Arabic/Hebrew reshaper & bidi for proper RTL layout), CSV exports.
 - **Automation & Alerts:** Python-dotenv, Requests (Telegram Bot API).
 
@@ -42,18 +43,18 @@
 ```text
 teamcare-ai/
 │
-├── app.py              # Main Streamlit application entry point (includes Employee, Dashboard, RAG management, and Chat tabs)
-├── ai_engine.py        # Gemini AI analysis, Q&A, chat sessions, validation, and RAG policy retrieval logic
-├── style_utils.py      # Custom CSS styling, theme configuration, and headers
-├── pdf_utils.py        # Executive PDF report generator with full Hebrew support
-├── database.py         # Database initialization (reports, access logs, policies) and data management
+├── app.py              # Main Streamlit application entry point
+├── ai_engine.py        # Gemini AI analysis, FAISS Semantic RAG & embeddings
+├── style_utils.py      # Custom CSS styling, theme & RTL chat adjustments
+├── pdf_utils.py        # Executive PDF report generator with Hebrew support
+├── database.py         # Database initialization and data management
 ├── charts_utils.py     # Visual analytics and Plotly chart rendering
-├── utils.py            # Helper utilities, file handling, validation, and Telegram alerts
+├── utils.py            # Helper utilities, file handling & Telegram alerts
 ├── requirements.txt    # Project dependencies
 └── .env.example        # Environment variables template
 ```
 
---
+---
 
 ## ⚙️ Installation & Setup
 
@@ -76,6 +77,8 @@ Run the Application:
 ```Bash
 streamlit run app.py
 ```
+
+---
 
 ## 📄 License
 

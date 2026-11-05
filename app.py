@@ -119,6 +119,7 @@ if mode == "📝 דיווח / משוב עובד":
 # --- ממשק מנהל / HR ---
 elif mode == "🔐 כניסת מנהל / HR":
     if access_granted:
+        # הגדרה מחדש של כל 6 הלשוניות בצורה מסודרת הכוללת את tab_logs
         tab_main, tab_charts, tab_pdf, tab_rag, tab_logs, tab_ask = st.tabs([
             "📊 לוח בקרה", 
             "📈 ניתוח ויזואלי", 
@@ -134,7 +135,8 @@ elif mode == "🔐 כניסת מנהל / HR":
         with tab_main:
             st.header("📊 לוח ניהול רווחה ומשאבי אנוש")
             if not df_raw.empty:
-                critical_reports = df_raw[(df_raw['urgency'] >= 9) & (df_raw['status'] == 'חדש')]
+                # עדכון הרף ל-8 ומעלה בהתאם להתראות הטלגרם
+                critical_reports = df_raw[(df_raw['urgency'] >= 8) & (df_raw['status'] == 'חדש')]
                 if not critical_reports.empty:
                     st.subheader("🚨 פניות דחופות לטיפול מיידי")
                     for _, row in critical_reports.iterrows():
@@ -267,22 +269,24 @@ elif mode == "🔐 כניסת מנהל / HR":
             logs_df = db.load_access_logs()
             if not logs_df.empty:
                 st.dataframe(logs_df, use_container_width=True)
+            else:
+                st.info("אין לוגים זמינים במערכת כרגע.")
 
         with tab_ask:
-            st.header("💬 צ'אט תובנות AI משולב RAG")
+            st.header("💬 צ'אט תובנות AI משולב Semantic RAG")
             st.write("ניהול שיחה אינטראקטיבית עם ה-AI על נתוני הפניות **בשילוב נהלי ומסמכי החברה**.")
             
             # אתחול היסטוריית הצ'אט ב-session state אם אינה קיימת
             if "chat_history" not in st.session_state:
                 st.session_state.chat_history = []
             if "ai_chat_session" not in st.session_state and not df_raw.empty:
-                st.session_state.ai_chat_session = ai.create_chat_session_with_rag(df_raw, df_policies)
+                st.session_state.ai_chat_session = ai.create_chat_session_with_semantic_rag(df_raw, df_policies)
 
             # כפתור איפוס שיחה
             if st.button("🔄 התחל שיחה מחדש"):
                 st.session_state.chat_history = []
                 if not df_raw.empty:
-                    st.session_state.ai_chat_session = ai.create_chat_session_with_rag(df_raw, df_policies)
+                    st.session_state.ai_chat_session = ai.create_chat_session_with_semantic_rag(df_raw, df_policies)
                 st.rerun()
 
             # הצגת הודעות קודמות בצ'אט
@@ -298,23 +302,27 @@ elif mode == "🔐 כניסת מנהל / HR":
             if submit_chat and prompt:
                 st.session_state.chat_history.append({"role": "user", "content": prompt})
                 
-                # הוספת ספינר טעינה בזמן שה-AI ו-RAG עובדים
-                with st.spinner("🤖 ה-AI מעבד את השאלה ומחפש בנהלי החברה..."):
+                # הוספת ספינר טעינה בזמן שה-AI ו-Semantic RAG עובדים
+                with st.spinner("🤖 ה-AI מעבד את השאלה ומחפש בנהלי החברה באמצעות Semantic RAG..."):
                     if "ai_chat_session" in st.session_state and st.session_state.ai_chat_session:
                         try:
-                            # שליפת קטעי נוהל רלוונטיים באמצעות ה-RAG והזרקתם לשאלה הנוכחית
-                            relevant_policy_snippet = ai.retrieve_relevant_policies(prompt, df_policies)
-                            enriched_prompt = f"שאלה מהמנהל: {prompt}\n\n[הקשר מתוך נהלי החברה הרלוונטיים לשאלה]:\n{relevant_policy_snippet}"
+                            # טעינה דינמית של הנהלים המעודכנים ביותר ישירות מבסיס הנתונים ובניית FAISS
+                            current_policies_df = db.load_all_policies()
+                            relevant_policy_snippet, sources_used = ai.semantic_search_policies(prompt, current_policies_df)
                             
-                            response = st.session_state.ai_chat_session.send_message(enriched_prompt)
-                            ai_response = response.text
+                            # הזרקת ההקשר שנשלף יחד עם מקורות הציטוט לשאילתה
+                            sources_str = f"\n[מקורות רלוונטיים: {', '.join(sources_used)}]" if sources_used else ""
+                            enriched_prompt = f"שאלה מהמנהל: {prompt}\n{sources_str}\n\n[הקשר מתוך נהלי החברה הרלוונטיים לשאלה]:\n{relevant_policy_snippet}"
+                            
+                            # שליחה בטוחה המונעת שגיאות מרובות-חלקים (Multi-Part)
+                            ai_response = ai.send_chat_message_safely(st.session_state.ai_chat_session, enriched_prompt)
                         except Exception as e:
                             ai_response = f"שגיאה בקבלת מענה מה-AI: {e}"
                     else:
                         ai_response = "אין נתונים זמינים או שסשן הצ'אט אינו פעיל."
                 
                 st.session_state.chat_history.append({"role": "assistant", "content": ai_response})
-                utils.log_access("צ'אט AI משולב RAG", f"שאלה: {prompt}")
+                utils.log_access("צ'אט AI משולב Semantic RAG", f"שאלה: {prompt}")
                 st.rerun()
     else:
         st.warning("אנא הזן קוד גישה כדי לצפות במידע רגיש.")
