@@ -12,6 +12,7 @@ import database as db
 import ai_engine
 import pdf_utils
 import charts_utils
+import tools as ai_tools
 
 
 # ============================================================
@@ -166,6 +167,19 @@ class TestAIEngine:
             session = ai_engine.create_chat_session_with_semantic_rag(df_reports, df_policies)
 
             assert session is not None
+            tool_names = {
+                tool.__name__
+                for tool in mock_model.call_args.kwargs["tools"]
+            }
+            assert tool_names == {
+                "detect_organizational_anomalies",
+                "investigate_department_root_cause",
+                "generate_comparison_chart",
+                "log_action_plan_entry",
+            }
+            mock_model.return_value.start_chat.assert_called_once_with(
+                history=[], enable_automatic_function_calling=True
+            )
             mock_chat.send_message.assert_called_once()
             # אימות שהוסרו עמודות רגישות (כמו personal_id) מהקשר ה-AI
             context_sent = mock_chat.send_message.call_args[0][0]
@@ -197,6 +211,7 @@ class TestDatabase:
         assert "reports" in tables
         assert "policies" in tables
         assert "access_logs" in tables
+        assert "action_plans" in tables
 
     def test_save_and_load_reports(self):
         """בדיקת שמירת דיווח עובד ושליפתו מחדש"""
@@ -260,6 +275,95 @@ class TestDatabase:
 
         assert len(df_policies) == 1
         assert df_policies.iloc[0]['title'] == "נוהל חופשה"
+
+    def test_action_plan_save_and_load(self):
+        """בדיקת שמירת תוכנית פעולה וטעינתה"""
+        entry_id = db.save_action_plan(
+            "פיתוח", "עלייה בדחיפות", "בדיקת עומסים", "2026-12-01"
+        )
+        plans = db.load_all_action_plans()
+
+        assert len(plans) == 1
+        assert plans.iloc[0]["id"] == entry_id
+        assert plans.iloc[0]["due_date"] == "2026-12-01"
+
+
+class TestGeminiTools:
+
+    @pytest.fixture(autouse=True)
+    def setup_temp_db(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(db, "DB_NAME", str(tmp_path / "tools_test.db"))
+        db.init_db()
+
+    @staticmethod
+    def _save_report(department, urgency, sentiment=3, report_date="01/11/2026 10:00"):
+        db.save_to_db({
+            "תאריך": report_date,
+            "שם": "עובד לבדיקה",
+            "מספר אישי": "12345",
+            "מחלקה": department,
+            "קטגוריה": "רווחה",
+            "דחיפות": urgency,
+            "רמת דיוק": 90,
+            "תקציר": f"תקציר {department}",
+            "המלצה": "בדיקה",
+            "טקסט_מקור": f"משוב פתוח של {department}",
+            "sentiment": sentiment,
+        })
+
+    def test_detect_organizational_anomalies_reports_gap_and_unavailable_metrics(self):
+        self._save_report("א", 1)
+        self._save_report("ב", 1)
+        self._save_report("ג", 10)
+
+        result = ai_tools.detect_organizational_anomalies(threshold=1)
+
+        urgency_anomalies = [
+            item for item in result["anomalies"] if item["metric_key"] == "urgency"
+        ]
+        assert urgency_anomalies[0]["department"] == "ג"
+        assert urgency_anomalies[0]["difference_percent"] == 900.0
+        assert "שעות נוספות" in result["unavailable_metrics"]
+        assert "ימי מחלה/היעדרות" in result["unavailable_metrics"]
+
+    def test_investigate_department_root_cause_uses_department_open_feedback(self):
+        self._save_report("פיתוח", 7)
+        self._save_report("פיתוח", 6)
+        self._save_report("שיווק", 9)
+        closed_id = int(
+            db.load_all_reports().query("department == 'פיתוח'").iloc[0]["id"]
+        )
+        db.update_status_with_note(closed_id, "סגור", "טופל")
+
+        with patch("ai_engine.get_embedding", return_value=[1.0, 0.0]):
+            result = ai_tools.investigate_department_root_cause("פיתוח", "עומס")
+
+        assert len(result) == 1
+        assert "פיתוח" in result[0]["feedback"]
+
+    def test_generate_comparison_chart_stores_plotly_figure(self, monkeypatch):
+        self._save_report("פיתוח", 8, report_date="01/10/2026 10:00")
+        self._save_report("שיווק", 4, report_date="01/11/2026 10:00")
+        session_state = {}
+        monkeypatch.setattr(ai_tools.st, "session_state", session_state)
+
+        result = ai_tools.generate_comparison_chart(
+            metric="urgency", comparison="over_time"
+        )
+
+        assert result["success"] is True
+        assert "figure_json" in result
+        assert session_state["generated_comparison_chart"].to_dict()["data"]
+
+    def test_log_action_plan_entry_persists_and_validates_due_date(self):
+        result = ai_tools.log_action_plan_entry(
+            "פיתוח", "עומס חריג", "בחינת חלוקת משימות", "2026-12-01"
+        )
+
+        assert result["success"] is True
+        assert db.load_all_action_plans().iloc[0]["action_item"] == "בחינת חלוקת משימות"
+        with pytest.raises(ValueError, match="ISO date"):
+            ai_tools.log_action_plan_entry("פיתוח", "סיכום", "פעולה", "01/12/2026")
 
 
 # ============================================================

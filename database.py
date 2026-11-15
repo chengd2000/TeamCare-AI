@@ -29,6 +29,14 @@ def init_db():
     c.execute('''CREATE TABLE IF NOT EXISTS access_logs 
                  (id INTEGER PRIMARY KEY AUTOINCREMENT, 
                   login_time TEXT, access_status TEXT, details TEXT)''')
+    c.execute('''CREATE TABLE IF NOT EXISTS action_plans
+                 (id INTEGER PRIMARY KEY AUTOINCREMENT,
+                  department TEXT NOT NULL,
+                  summary TEXT NOT NULL,
+                  action_item TEXT NOT NULL,
+                  due_date TEXT NOT NULL,
+                  created_at TEXT NOT NULL,
+                  status TEXT NOT NULL DEFAULT 'פתוחה')''')
     conn.commit()
     conn.close()
 
@@ -90,3 +98,36 @@ def load_access_logs():
     df = pd.read_sql_query("SELECT * FROM access_logs ORDER BY id DESC", conn)
     conn.close()
     return df
+
+def save_action_plan(department, summary, action_item, due_date):
+    """שומר תוכנית פעולה ארגונית ומחזיר את מזהה הרשומה."""
+    created_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    with sqlite3.connect(DB_NAME) as conn:
+        cursor = conn.execute(
+            """INSERT INTO action_plans
+               (department, summary, action_item, due_date, created_at)
+               VALUES (?, ?, ?, ?, ?)""",
+            (department, summary, action_item, due_date, created_at),
+        )
+        return cursor.lastrowid
+
+def load_all_action_plans():
+    """טוען את תוכניות הפעולה לפי מועד היעד הקרוב ביותר."""
+    with sqlite3.connect(DB_NAME) as conn:
+        return pd.read_sql_query(
+            "SELECT * FROM action_plans ORDER BY due_date, id DESC", conn
+        )
+
+def load_department_feedback(department, open_only=True):
+    """טוען משובים למחלקה ללא פרטי זיהוי אישיים."""
+    query = """SELECT date, department, category, summary, original_text,
+                      status, urgency, sentiment
+               FROM reports
+               WHERE department = ?"""
+    params = [department]
+    if open_only:
+        query += " AND status != ?"
+        params.append("סגור")
+    query += " ORDER BY id DESC"
+    with sqlite3.connect(DB_NAME) as conn:
+        return pd.read_sql_query(query, conn, params=params)

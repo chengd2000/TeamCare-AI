@@ -22,6 +22,7 @@
   - Advanced filtering and search capabilities (including department filtering).
 - **📚 Semantic RAG Company Policies Management:** Allows HR managers to upload, store, and manage official company policies, handbooks, and guidelines directly within the system's vector-indexed knowledge base.
 - **💬 AI Chat Assistant (Semantic RAG Enabled):** Interactive conversational interface allowing managers to query organizational data _and_ official company policies simultaneously via real-time FAISS vector indexing and textual fallback.
+- **🧰 Gemini Chat Tools:** Detects department-level outliers in metrics actually present in SQLite, searches open department feedback with FAISS, generates interactive in-chat Plotly comparisons, and records dated action plans. Metrics not collected by the application (such as overtime and sick days) are reported as unavailable rather than estimated.
 - **📈 Visual Analytics & PDF Reports:** Generates visual Plotly charts and exports fully formatted executive PDF reports with native Hebrew text support and RTL layout consistency.
 - **🔒 Security & Auditing:** Secure access control with encrypted admin credentials and comprehensive access logs.
 
@@ -32,7 +33,7 @@
 - **Frontend & UI:** Streamlit (Custom Light Mode, Glassmorphism CSS styling, responsive layout, full RTL support for chat bubbles and lists).
 - **AI / LLM & Embeddings:** Google Generative AI (`gemini-flash-lite-latest`, `models/text-embedding-004`).
 - **Vector Search:** Meta FAISS (`IndexFlatL2`) for semantic similarity retrieval.
-- **Data Processing & Storage:** Pandas, NumPy, SQLite (`teamcare_data.db` with relational tables for reports, logs, and policies).
+- **Data Processing & Storage:** Pandas, NumPy, SQLite (`teamcare_data.db` with relational tables for reports, logs, policies, and action plans).
 - **Reporting & Export:** FPDF (with Arabic/Hebrew reshaper & bidi for proper RTL layout), CSV exports.
 - **Automation & Alerts:** Python-dotenv, Requests (Telegram Bot API).
 
@@ -45,6 +46,7 @@ teamcare-ai/
 │
 ├── app.py              # Main Streamlit application entry point
 ├── ai_engine.py        # Gemini AI analysis, FAISS Semantic RAG & embeddings
+├── tools.py            # Gemini function tools for anomalies, feedback, charts & action plans
 ├── style_utils.py      # Custom CSS styling, theme & RTL chat adjustments
 ├── pdf_utils.py        # Executive PDF report generator with Hebrew support
 ├── database.py         # Database initialization and data management

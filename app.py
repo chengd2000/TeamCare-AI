@@ -131,6 +131,7 @@ elif mode == "🔐 כניסת מנהל / HR":
         
         df_raw = db.load_all_reports()
         df_policies = db.load_all_policies()
+        df_action_plans = db.load_all_action_plans()
 
         with tab_main:
             st.header("📊 לוח ניהול רווחה ומשאבי אנוש")
@@ -220,6 +221,13 @@ elif mode == "🔐 כניסת מנהל / HR":
                 st.download_button("📥 הורד דו-ח CSV מלא", csv, "teamcare_report.csv")
             else:
                 st.info("אין פניות במערכת כרגע.")
+
+            st.divider()
+            st.subheader("✅ תוכניות פעולה למעקב")
+            if not df_action_plans.empty:
+                st.dataframe(df_action_plans, use_container_width=True, hide_index=True)
+            else:
+                st.info("עדיין לא תועדו תוכניות פעולה.")
         
         with tab_charts:
             charts_utils.display_visual_analysis(df_raw)
@@ -279,20 +287,26 @@ elif mode == "🔐 כניסת מנהל / HR":
             # אתחול היסטוריית הצ'אט ב-session state אם אינה קיימת
             if "chat_history" not in st.session_state:
                 st.session_state.chat_history = []
-            if "ai_chat_session" not in st.session_state and not df_raw.empty:
+            if "ai_chat_session" not in st.session_state:
                 st.session_state.ai_chat_session = ai.create_chat_session_with_semantic_rag(df_raw, df_policies)
 
             # כפתור איפוס שיחה
             if st.button("🔄 התחל שיחה מחדש"):
                 st.session_state.chat_history = []
-                if not df_raw.empty:
-                    st.session_state.ai_chat_session = ai.create_chat_session_with_semantic_rag(df_raw, df_policies)
+                st.session_state.pop("generated_comparison_chart", None)
+                st.session_state.ai_chat_session = ai.create_chat_session_with_semantic_rag(df_raw, df_policies)
                 st.rerun()
 
             # הצגת הודעות קודמות בצ'אט
             for message in st.session_state.chat_history:
                 with st.chat_message(message["role"]):
                     st.markdown(message["content"])
+
+            if st.session_state.get("generated_comparison_chart") is not None:
+                st.plotly_chart(
+                    st.session_state["generated_comparison_chart"],
+                    use_container_width=True,
+                )
 
             # טופס הזנה שמופיע באופן טבעי בסוף ההיסטוריה
             with st.form(key="chat_form", clear_on_submit=True):

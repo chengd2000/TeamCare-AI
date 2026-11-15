@@ -205,15 +205,36 @@ def semantic_search_policies(query, policies_df=None, top_k=3):
 def create_chat_session_with_semantic_rag(reports_df, policies_df=None):
     """יוצר סשן צ'אט מופרד המקבל הקשר מערכתי נקי"""
     try:
+        from tools import (
+            detect_organizational_anomalies,
+            generate_comparison_chart,
+            investigate_department_root_cause,
+            log_action_plan_entry,
+        )
+
         cols_to_drop = ['history', 'file_path', 'personal_id']
         available_cols = [c for c in cols_to_drop if c in reports_df.columns]
         data_summary = reports_df.drop(columns=available_cols).to_string()
 
-        model = genai.GenerativeModel(GENERATION_MODEL)
-        chat = model.start_chat(history=[])
+        model = genai.GenerativeModel(
+            GENERATION_MODEL,
+            tools=[
+                detect_organizational_anomalies,
+                investigate_department_root_cause,
+                generate_comparison_chart,
+                log_action_plan_entry,
+            ],
+        )
+        chat = model.start_chat(
+            history=[], enable_automatic_function_calling=True
+        )
         
         initial_context = f"""You are an enterprise HR advisor and executive analytics assistant.
         You answer management queries regarding employee reports and company policies with high precision.
+        Use the available functions when a request requires statistical anomaly analysis,
+        department-specific open-feedback investigation, a comparison chart, or recording
+        an action plan. Never claim that an action plan or chart was saved unless its tool
+        reports success. Explain when a requested organizational metric is unavailable.
         
         EMPLOYEE REPORTS DATA SUMMARY:
         {data_summary}
