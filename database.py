@@ -118,10 +118,11 @@ def load_all_action_plans():
             "SELECT * FROM action_plans ORDER BY due_date, id DESC", conn
         )
 
-def load_department_feedback(department, open_only=True):
-    """טוען משובים למחלקה ללא פרטי זיהוי אישיים."""
-    query = """SELECT date, department, category, summary, original_text,
-                      status, urgency, sentiment
+def load_department_feedback(department, open_only=True, include_names=False):
+    """Load department feedback, optionally including names for internal redaction."""
+    name_column = ", name" if include_names else ""
+    query = f"""SELECT date, department, category, summary, original_text,
+                      status, urgency, sentiment{name_column}
                FROM reports
                WHERE department = ?"""
     params = [department]

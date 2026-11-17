@@ -27,15 +27,19 @@ def save_uploaded_file(uploaded_file):
         return file_path
     return ""
 
-def send_telegram_alert(message):
+def send_telegram_alert(message: str) -> bool:
+    """Send an HTML Telegram alert and report whether Telegram accepted it."""
     if not TELEGRAM_TOKEN or not TELEGRAM_CHAT_ID:
-        return
+        return False
     url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
     payload = {"chat_id": TELEGRAM_CHAT_ID, "text": message, "parse_mode": "HTML"}
     try:
-        requests.post(url, json=payload)
-    except Exception as e:
+        response = requests.post(url, json=payload, timeout=10)
+        response.raise_for_status()
+        return True
+    except requests.RequestException as e:
         st.error(f"שגיאה בשליחת טלגרם: {e}")
+        return False
 
 def log_access(status, details=""):
     conn = sqlite3.connect('teamcare_data.db')

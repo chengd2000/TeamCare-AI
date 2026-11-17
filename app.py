@@ -1,7 +1,10 @@
 import streamlit as st
 import pandas as pd
 import os
+import html
+import json
 from datetime import datetime
+import plotly.io as pio
 import database as db
 import ai_engine as ai
 import utils
@@ -105,12 +108,14 @@ if mode == "📝 דיווח / משוב עובד":
                             if entry['דחיפות'] >= 8:
                                 alert_text = (
                                     f"🚨 <b>פנייה דחופה התקבלה!</b>\n\n"
-                                    f"👤 <b>עובד:</b> {entry['שם']} ({entry['מחלקה']})\n"
-                                    f"🆔 <b>מספר עובד:</b> {entry['מספר אישי']}\n"
+                                    f"🏢 <b>מחלקה:</b> {html.escape(entry['מחלקה'])}\n"
+                                    f"📂 <b>קטגוריה:</b> {html.escape(entry['קטגוריה'])}\n"
                                     f"⚠️ <b>רמת דחיפות:</b> {entry['דחיפות']}/10\n"
-                                    f"📝 <b>תקציר:</b> {entry['תקציר']}"
                                 )
-                                utils.send_telegram_alert(alert_text)
+                                if not utils.send_telegram_alert(alert_text):
+                                    st.warning(
+                                        "הפנייה נשמרה, אך התראת Telegram לא נשלחה."
+                                    )
                         else:
                             st.error("⚠️ לא ניתן היה לנתח את הפנייה. ייתכן שחלה חריגת מכסה (Rate Limit) או שהתקבל מבנה פלט שגוי מה-AI לאחר מספר נסיונות, אנא נסה שנית בעוד דקה.")
                     except Exception as e:
@@ -282,60 +287,112 @@ elif mode == "🔐 כניסת מנהל / HR":
 
         with tab_ask:
             st.header("💬 צ'אט תובנות AI משולב Semantic RAG")
-            st.write("ניהול שיחה אינטראקטיבית עם ה-AI על נתוני הפניות **בשילוב נהלי ומסמכי החברה**.")
+            st.write(
+                "העוזר משלב נתונים ארגוניים, מדדים ומאגר נהלים, ומפעיל כלים "
+                "בהדרגה כדי להשיב על שאלות מורכבות."
+            )
             
-            # אתחול היסטוריית הצ'אט ב-session state אם אינה קיימת
             if "chat_history" not in st.session_state:
                 st.session_state.chat_history = []
-            if "ai_chat_session" not in st.session_state:
-                st.session_state.ai_chat_session = ai.create_chat_session_with_semantic_rag(df_raw, df_policies)
+            if "agent_message_history" not in st.session_state:
+                message_history = ai.create_chat_history()
+                for message in st.session_state.chat_history:
+                    if message["role"] == "user":
+                        message_history.add_user_message(message["content"])
+                    elif message["role"] == "assistant":
+                        message_history.add_ai_message(message["content"])
+                st.session_state.agent_message_history = message_history
 
-            # כפתור איפוס שיחה
             if st.button("🔄 התחל שיחה מחדש"):
                 st.session_state.chat_history = []
                 st.session_state.pop("generated_comparison_chart", None)
-                st.session_state.ai_chat_session = ai.create_chat_session_with_semantic_rag(df_raw, df_policies)
+                st.session_state.agent_message_history = ai.create_chat_history()
                 st.rerun()
 
-            # הצגת הודעות קודמות בצ'אט
-            for message in st.session_state.chat_history:
+            last_assistant_index = next(
+                (
+                    index
+                    for index in range(len(st.session_state.chat_history) - 1, -1, -1)
+                    if st.session_state.chat_history[index]["role"] == "assistant"
+                ),
+                None,
+            )
+            for message_index, message in enumerate(st.session_state.chat_history):
                 with st.chat_message(message["role"]):
                     st.markdown(message["content"])
+                    chart = message.get("chart")
+                    if (
+                        message_index == last_assistant_index
+                        and chart is None
+                    ):
+                        chart = st.session_state.get("generated_comparison_chart")
+                    if (
+                        message_index == last_assistant_index
+                        and chart is not None
+                    ):
+                        st.plotly_chart(
+                            chart,
+                            use_container_width=True,
+                            key=f"chat-chart-{message_index}",
+                        )
 
-            if st.session_state.get("generated_comparison_chart") is not None:
-                st.plotly_chart(
-                    st.session_state["generated_comparison_chart"],
-                    use_container_width=True,
-                )
-
-            # טופס הזנה שמופיע באופן טבעי בסוף ההיסטוריה
             with st.form(key="chat_form", clear_on_submit=True):
-                prompt = st.text_input("שאל את ה-AI על הנהלים, הפניות או המלצות לטיפול...")
+                prompt = st.text_input(
+                    "שאלו על נתוני הארגון, הנהלים, מגמות או צעדים מומלצים..."
+                )
                 submit_chat = st.form_submit_button("שלח שאלה")
 
             if submit_chat and prompt:
                 st.session_state.chat_history.append({"role": "user", "content": prompt})
+                st.session_state.pop("generated_comparison_chart", None)
+                previous_agent_message_count = len(
+                    st.session_state.agent_message_history.messages
+                )
+                with st.status("העוזר בוחן את השאלה...", expanded=True) as agent_status:
+                    try:
+                        ai_response = ai.run_agent_turn(
+                            prompt,
+                            st.session_state.agent_message_history,
+                            progress_callback=agent_status.write,
+                        )
+                        agent_status.update(
+                            label="הניתוח הושלם",
+                            state="complete",
+                            expanded=False,
+                        )
+                    except Exception as error:
+                        ai_response = f"שגיאה בהפעלת העוזר: {error}"
+                        st.session_state.agent_message_history.add_ai_message(ai_response)
+                        agent_status.update(
+                            label="העוזר לא הצליח להשלים את הבקשה",
+                            state="error",
+                            expanded=True,
+                        )
                 
-                # הוספת ספינר טעינה בזמן שה-AI ו-Semantic RAG עובדים
-                with st.spinner("🤖 ה-AI מעבד את השאלה ומחפש בנהלי החברה באמצעות Semantic RAG..."):
-                    if "ai_chat_session" in st.session_state and st.session_state.ai_chat_session:
-                        try:
-                            # טעינה דינמית של הנהלים המעודכנים ביותר ישירות מבסיס הנתונים ובניית FAISS
-                            current_policies_df = db.load_all_policies()
-                            relevant_policy_snippet, sources_used = ai.semantic_search_policies(prompt, current_policies_df)
-                            
-                            # הזרקת ההקשר שנשלף יחד עם מקורות הציטוט לשאילתה
-                            sources_str = f"\n[מקורות רלוונטיים: {', '.join(sources_used)}]" if sources_used else ""
-                            enriched_prompt = f"שאלה מהמנהל: {prompt}\n{sources_str}\n\n[הקשר מתוך נהלי החברה הרלוונטיים לשאלה]:\n{relevant_policy_snippet}"
-                            
-                            # שליחה בטוחה המונעת שגיאות מרובות-חלקים (Multi-Part)
-                            ai_response = ai.send_chat_message_safely(st.session_state.ai_chat_session, enriched_prompt)
-                        except Exception as e:
-                            ai_response = f"שגיאה בקבלת מענה מה-AI: {e}"
-                    else:
-                        ai_response = "אין נתונים זמינים או שסשן הצ'אט אינו פעיל."
-                
-                st.session_state.chat_history.append({"role": "assistant", "content": ai_response})
+                assistant_message = {"role": "assistant", "content": ai_response}
+                chart = st.session_state.get("generated_comparison_chart")
+                if chart is None:
+                    for tool_message in reversed(
+                        st.session_state.agent_message_history.messages[
+                            previous_agent_message_count:
+                        ]
+                    ):
+                        if (
+                            getattr(tool_message, "type", None) == "tool"
+                            and getattr(tool_message, "name", None)
+                            == "generate_comparison_chart"
+                        ):
+                            try:
+                                tool_result = json.loads(tool_message.content)
+                                figure_json = tool_result.get("figure_json")
+                                if figure_json:
+                                    chart = pio.from_json(figure_json)
+                            except (json.JSONDecodeError, TypeError, ValueError) as error:
+                                st.warning(f"לא ניתן להציג את הגרף שנוצר: {error}")
+                            break
+                if chart is not None:
+                    assistant_message["chart"] = chart
+                st.session_state.chat_history.append(assistant_message)
                 utils.log_access("צ'אט AI משולב Semantic RAG", f"שאלה: {prompt}")
                 st.rerun()
     else:

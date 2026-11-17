@@ -1,12 +1,12 @@
 # TeamCare AI 🏢🤖
 
-> An enterprise-grade employee welfare, feedback management, and executive decision-making platform powered by Google Gemini AI, Streamlit, and a advanced Semantic RAG architecture.
+> An enterprise-grade employee welfare, feedback management, and executive decision-making platform powered by Google Gemini AI, Streamlit, and a LangGraph ReAct agent.
 
 ---
 
 ## 🌟 Overview
 
-**TeamCare AI** is an intelligent HR and organizational wellbeing platform designed to bridge the gap between employees and management. By leveraging advanced generative AI models and **Semantic RAG (Retrieval-Augmented Generation)** utilizing Google's `text-embedding-004` and Meta's **FAISS** vector similarity search, the system automatically analyzes employee feedback, categorizes concerns, calculates urgency scores and sentiment metrics, and provides executives with deep operational insights through interactive dashboards, visual analytics, and a conversational AI assistant grounded in both live reports and dynamically indexed company policies.
+**TeamCare AI** is an intelligent HR and organizational wellbeing platform designed to bridge the gap between employees and management. By leveraging advanced generative AI models and **Semantic RAG (Retrieval-Augmented Generation)** utilizing Google's `gemini-embedding-2` and Meta's **FAISS** vector similarity search, the system automatically analyzes employee feedback, categorizes concerns, calculates urgency scores and sentiment metrics, and provides executives with deep operational insights through interactive dashboards, visual analytics, and a conversational AI assistant grounded in both live reports and dynamically indexed company policies.
 
 ---
 
@@ -21,8 +21,8 @@
   - Critical issues triage and status tracking (New, In Progress, Closed) with full audit trails (Audit Trail).
   - Advanced filtering and search capabilities (including department filtering).
 - **📚 Semantic RAG Company Policies Management:** Allows HR managers to upload, store, and manage official company policies, handbooks, and guidelines directly within the system's vector-indexed knowledge base.
-- **💬 AI Chat Assistant (Semantic RAG Enabled):** Interactive conversational interface allowing managers to query organizational data _and_ official company policies simultaneously via real-time FAISS vector indexing and textual fallback.
-- **🧰 Gemini Chat Tools:** Detects department-level outliers in metrics actually present in SQLite, searches open department feedback with FAISS, generates interactive in-chat Plotly comparisons, and records dated action plans. Metrics not collected by the application (such as overtime and sick days) are reported as unavailable rather than estimated.
+- **💬 AI Chat Assistant (LangGraph ReAct):** A conversational Gemini agent can plan and chain database, Pandas analytics, policy RAG, and operational tools across a session. Streamlit shows tool activity without exposing model chain-of-thought.
+- **🧰 Restricted Agent Tools:** Read-only parameterized SQL, approved Pandas aggregates, FAISS policy search and anonymized department-feedback summaries, interactive in-chat Plotly comparisons, dated action plans, and explicitly requested Telegram alerts. Metrics not collected by the application (such as overtime and sick days) are reported as unavailable rather than estimated.
 - **📈 Visual Analytics & PDF Reports:** Generates visual Plotly charts and exports fully formatted executive PDF reports with native Hebrew text support and RTL layout consistency.
 - **🔒 Security & Auditing:** Secure access control with encrypted admin credentials and comprehensive access logs.
 
@@ -31,7 +31,8 @@
 ## 🛠️ Tech Stack
 
 - **Frontend & UI:** Streamlit (Custom Light Mode, Glassmorphism CSS styling, responsive layout, full RTL support for chat bubbles and lists).
-- **AI / LLM & Embeddings:** Google Generative AI (`gemini-flash-lite-latest`, `models/text-embedding-004`).
+- **AI / LLM & Embeddings:** LangChain `ChatGoogleGenerativeAI` and `GoogleGenerativeAIEmbeddings` (`gemini-flash-lite-latest`, `gemini-embedding-2`).
+- **Agent Orchestration & Memory:** LangGraph ReAct loop with per-Streamlit-session chat history.
 - **Vector Search:** Meta FAISS (`IndexFlatL2`) for semantic similarity retrieval.
 - **Data Processing & Storage:** Pandas, NumPy, SQLite (`teamcare_data.db` with relational tables for reports, logs, policies, and action plans).
 - **Reporting & Export:** FPDF (with Arabic/Hebrew reshaper & bidi for proper RTL layout), CSV exports.
@@ -45,8 +46,8 @@
 teamcare-ai/
 │
 ├── app.py              # Main Streamlit application entry point
-├── ai_engine.py        # Gemini AI analysis, FAISS Semantic RAG & embeddings
-├── tools.py            # Gemini function tools for anomalies, feedback, charts & action plans
+├── ai_engine.py        # LangGraph ReAct agent, Gemini analysis, FAISS policy RAG
+├── tools.py            # Typed LangChain tools for SQL, analytics, RAG & operations
 ├── style_utils.py      # Custom CSS styling, theme & RTL chat adjustments
 ├── pdf_utils.py        # Executive PDF report generator with Hebrew support
 ├── database.py         # Database initialization and data management

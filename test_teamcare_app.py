@@ -4,7 +4,10 @@ import sqlite3
 import tempfile
 import pandas as pd
 import pytest
+from datetime import datetime, timedelta
 from unittest.mock import MagicMock, patch
+from langchain_core.messages import AIMessage
+from langchain_core.tools import tool
 
 # ייבוא הרכיבים השונים של האפליקציה
 import utils
@@ -71,11 +74,20 @@ class TestUtils:
         monkeypatch.setattr(utils, "TELEGRAM_CHAT_ID", "123456")
 
         with patch("requests.post") as mock_post:
-            utils.send_telegram_alert("תקלה דחופה")
+            mock_post.return_value.raise_for_status.return_value = None
+            assert utils.send_telegram_alert("תקלה דחופה") is True
             mock_post.assert_called_once()
             _, kwargs = mock_post.call_args
             assert kwargs["json"]["chat_id"] == "123456"
             assert "תקלה דחופה" in kwargs["json"]["text"]
+            assert kwargs["timeout"] == 10
+
+    def test_send_telegram_alert_reports_http_failure(self, monkeypatch):
+        monkeypatch.setattr(utils, "TELEGRAM_TOKEN", "mock_token")
+        monkeypatch.setattr(utils, "TELEGRAM_CHAT_ID", "123456")
+
+        with patch("requests.post", side_effect=utils.requests.RequestException("offline")):
+            assert utils.send_telegram_alert("תקלה דחופה") is False
 
     def test_log_access(self):
         """בדיקת רישום לוג גישה ל-DB"""
@@ -109,11 +121,10 @@ class TestAIEngine:
 
     def test_analyze_report_success(self, mock_gemini_analysis):
         """בדיקת ניתוח פנייה מוצלח והחזרת אובייקט JSON תקין"""
-        with patch("google.generativeai.GenerativeModel") as mock_model:
-            mock_instance = mock_model.return_value
-            mock_response = MagicMock()
-            mock_response.text = f"```json\n{json.dumps(mock_gemini_analysis)}\n```"
-            mock_instance.generate_content.return_value = mock_response
+        with patch("ai_engine._create_chat_model") as mock_create_model:
+            mock_create_model.return_value.with_structured_output.return_value.invoke.return_value = (
+                mock_gemini_analysis
+            )
 
             result = ai_engine.analyze_report("יש לי בעיה קשה עם המשכורת")
 
@@ -123,9 +134,10 @@ class TestAIEngine:
 
     def test_analyze_report_rate_limit_fallback(self):
         """בדיקת התנהגות במקרה של שגיאת 429 (Rate Limit)"""
-        with patch("google.generativeai.GenerativeModel") as mock_model:
-            mock_instance = mock_model.return_value
-            mock_instance.generate_content.side_effect = Exception("429 Resource Exhausted")
+        with patch(
+            "ai_engine._create_chat_model",
+            side_effect=Exception("429 Resource Exhausted"),
+        ), patch("ai_engine.time.sleep"):
 
             result = ai_engine.analyze_report("פנייה לדוגמה")
             assert result is None
@@ -141,8 +153,10 @@ class TestAIEngine:
         }
         df_policies = pd.DataFrame(policies_data)
 
-        # חיפוש סמנטי נושא שכר באמצעות הפונקציה המעודכנת
-        res_snippet, sources = ai_engine.semantic_search_policies("מהם נהלי תשלום שכר?", df_policies)
+        with patch("ai_engine.get_embedding", return_value=[1.0, 0.0]):
+            res_snippet, sources = ai_engine.semantic_search_policies(
+                "מהם נהלי תשלום שכר?", df_policies
+            )
         assert "שכר" in res_snippet or "נוהל שכר" in str(sources)
 
         # מקרה בו ה-DataFrame ריק
@@ -150,40 +164,62 @@ class TestAIEngine:
         res_empty, sources_empty = ai_engine.semantic_search_policies("שאלה", empty_df)
         assert res_empty == "" or "אין" in res_empty
 
-    def test_create_chat_session_with_rag(self):
-        """בדיקת אתחול סשן צ'אט משולב Semantic RAG והזרקת ההקשר ל-LLM"""
-        df_reports = pd.DataFrame([{
-            'id': 1, 'name': 'ישראל', 'category': 'פיננסי', 
-            'urgency': 8, 'personal_id': '12345', 'file_path': '/path'
-        }])
-        df_policies = pd.DataFrame([{
-            'title': 'נוהל שכר', 'content': 'פירוט שכר'
-        }])
+    def test_agent_tools_are_typed_langchain_tools(self):
+        tool_names = {agent_tool.name for agent_tool in ai_tools.AGENT_TOOLS}
+        assert {
+            "run_sql_query",
+            "search_company_policies_rag",
+            "run_pandas_analysis",
+            "detect_organizational_anomalies",
+            "investigate_department_root_cause",
+            "generate_comparison_chart",
+            "log_action_plan",
+            "send_telegram_alert",
+        } <= tool_names
 
-        with patch("google.generativeai.GenerativeModel") as mock_model:
-            mock_chat = MagicMock()
-            mock_model.return_value.start_chat.return_value = mock_chat
+    def test_react_agent_runs_tool_and_keeps_intermediate_messages(self):
+        @tool
+        def lookup_metric(metric: str) -> str:
+            """Return a known metric value for this test."""
+            return f"{metric}=7"
 
-            session = ai_engine.create_chat_session_with_semantic_rag(df_reports, df_policies)
+        class FakeChatModel:
+            def bind_tools(self, tools):
+                self.tools = tools
+                return self
 
-            assert session is not None
-            tool_names = {
-                tool.__name__
-                for tool in mock_model.call_args.kwargs["tools"]
-            }
-            assert tool_names == {
-                "detect_organizational_anomalies",
-                "investigate_department_root_cause",
-                "generate_comparison_chart",
-                "log_action_plan_entry",
-            }
-            mock_model.return_value.start_chat.assert_called_once_with(
-                history=[], enable_automatic_function_calling=True
-            )
-            mock_chat.send_message.assert_called_once()
-            # אימות שהוסרו עמודות רגישות (כמו personal_id) מהקשר ה-AI
-            context_sent = mock_chat.send_message.call_args[0][0]
-            assert "personal_id" not in context_sent
+            def invoke(self, messages):
+                if getattr(messages[-1], "type", None) == "tool":
+                    return AIMessage(content="המדד הוא 7.")
+                return AIMessage(
+                    content="",
+                    tool_calls=[
+                        {
+                            "name": "lookup_metric",
+                            "args": {"metric": "דחיפות"},
+                            "id": "metric-call",
+                            "type": "tool_call",
+                        }
+                    ],
+                )
+
+        graph = ai_engine.build_agent_graph(
+            model=FakeChatModel(), agent_tools=[lookup_metric]
+        )
+        history = ai_engine.create_chat_history()
+        progress = []
+        answer = ai_engine.run_agent_turn(
+            "בדוק את המדד", history, progress_callback=progress.append, graph=graph
+        )
+
+        assert answer == "המדד הוא 7."
+        assert [message.type for message in history.messages] == [
+            "human",
+            "ai",
+            "tool",
+            "ai",
+        ]
+        assert len(progress) == 2
 
 
 # ============================================================
@@ -296,7 +332,13 @@ class TestGeminiTools:
         db.init_db()
 
     @staticmethod
-    def _save_report(department, urgency, sentiment=3, report_date="01/11/2026 10:00"):
+    def _save_report(
+        department,
+        urgency,
+        sentiment=3,
+        report_date="01/11/2026 10:00",
+        summary=None,
+    ):
         db.save_to_db({
             "תאריך": report_date,
             "שם": "עובד לבדיקה",
@@ -305,7 +347,7 @@ class TestGeminiTools:
             "קטגוריה": "רווחה",
             "דחיפות": urgency,
             "רמת דיוק": 90,
-            "תקציר": f"תקציר {department}",
+            "תקציר": summary or f"תקציר {department}",
             "המלצה": "בדיקה",
             "טקסט_מקור": f"משוב פתוח של {department}",
             "sentiment": sentiment,
@@ -316,7 +358,9 @@ class TestGeminiTools:
         self._save_report("ב", 1)
         self._save_report("ג", 10)
 
-        result = ai_tools.detect_organizational_anomalies(threshold=1)
+        result = json.loads(
+            ai_tools.detect_organizational_anomalies.invoke({"threshold": 1})
+        )
 
         urgency_anomalies = [
             item for item in result["anomalies"] if item["metric_key"] == "urgency"
@@ -326,8 +370,32 @@ class TestGeminiTools:
         assert "שעות נוספות" in result["unavailable_metrics"]
         assert "ימי מחלה/היעדרות" in result["unavailable_metrics"]
 
+    def test_detect_organizational_anomalies_weights_recent_reports_more(self):
+        recent_date = datetime.now().strftime("%d/%m/%Y %H:%M")
+        old_date = (datetime.now() - timedelta(days=90)).strftime("%d/%m/%Y %H:%M")
+        self._save_report("HR", 10, report_date=old_date)
+        self._save_report("HR", 0, report_date=recent_date)
+        self._save_report("פיתוח", 3, report_date=recent_date)
+        self._save_report("שיווק", 3, report_date=recent_date)
+
+        result = json.loads(
+            ai_tools.detect_organizational_anomalies.invoke({"threshold": 1.1})
+        )
+        hr_urgency = next(
+            item
+            for item in result["anomalies"]
+            if item["department"] == "HR" and item["metric_key"] == "urgency"
+        )
+
+        assert hr_urgency["department_average"] == pytest.approx(3.34, abs=0.02)
+        assert result["recency_half_life_days"] == 90
+
     def test_investigate_department_root_cause_uses_department_open_feedback(self):
-        self._save_report("פיתוח", 7)
+        self._save_report(
+            "פיתוח",
+            7,
+            summary="העובד עובד לבדיקה, מספר עובד 12345, פנה מ-test@example.com",
+        )
         self._save_report("פיתוח", 6)
         self._save_report("שיווק", 9)
         closed_id = int(
@@ -336,34 +404,145 @@ class TestGeminiTools:
         db.update_status_with_note(closed_id, "סגור", "טופל")
 
         with patch("ai_engine.get_embedding", return_value=[1.0, 0.0]):
-            result = ai_tools.investigate_department_root_cause("פיתוח", "עומס")
+            result = json.loads(
+                ai_tools.investigate_department_root_cause.invoke(
+                    {"department": "פיתוח", "query": "עומס"}
+                )
+            )
 
-        assert len(result) == 1
-        assert "פיתוח" in result[0]["feedback"]
+        assert len(result["feedback"]) == 1
+        assert result["department"] == "פיתוח"
+        assert "12345" not in json.dumps(result, ensure_ascii=False)
+        assert "עובד לבדיקה" not in json.dumps(result, ensure_ascii=False)
+        assert "test@example.com" not in json.dumps(result, ensure_ascii=False)
 
+    def test_investigate_department_root_cause_filters_unrelated_feedback_and_departments(
+        self,
+    ):
+        self._save_report("HR", 7, summary="שחיקה ועומס מתמשך")
+        self._save_report("HR", 5, summary="תקלה תפעולית במדפסת")
+        self._save_report("תפעול", 8, summary="שחיקה ועומס מתמשך")
+
+        def fake_embedding(text, task_type="RETRIEVAL_DOCUMENT"):
+            return [0.0, 1.0] if "מדפסת" in text else [1.0, 0.0]
+
+        with patch("ai_engine.get_embedding", side_effect=fake_embedding):
+            result = json.loads(
+                ai_tools.investigate_department_root_cause.invoke(
+                    {"department": "HR", "query": "שחיקה"}
+                )
+            )
+
+        assert len(result["feedback"]) == 1
+        assert "שחיקה" in result["feedback"][0]["summary"]
+        assert result["feedback"][0]["similarity"] >= 0.35
     def test_generate_comparison_chart_stores_plotly_figure(self, monkeypatch):
         self._save_report("פיתוח", 8, report_date="01/10/2026 10:00")
         self._save_report("שיווק", 4, report_date="01/11/2026 10:00")
         session_state = {}
         monkeypatch.setattr(ai_tools.st, "session_state", session_state)
 
-        result = ai_tools.generate_comparison_chart(
-            metric="urgency", comparison="over_time"
+        result = json.loads(
+            ai_tools.generate_comparison_chart.invoke(
+                {"metric": "urgency", "comparison": "over_time"}
+            )
         )
 
         assert result["success"] is True
-        assert "figure_json" in result
+        assert json.loads(result["figure_json"])["data"]
         assert session_state["generated_comparison_chart"].to_dict()["data"]
 
     def test_log_action_plan_entry_persists_and_validates_due_date(self):
-        result = ai_tools.log_action_plan_entry(
-            "פיתוח", "עומס חריג", "בחינת חלוקת משימות", "2026-12-01"
+        result = json.loads(
+            ai_tools.log_action_plan.invoke(
+                {
+                    "department": "פיתוח",
+                    "summary": "עומס חריג",
+                    "action_item": "בחינת חלוקת משימות",
+                    "due_date": "2026-12-01",
+                }
+            )
         )
 
         assert result["success"] is True
         assert db.load_all_action_plans().iloc[0]["action_item"] == "בחינת חלוקת משימות"
         with pytest.raises(ValueError, match="ISO date"):
-            ai_tools.log_action_plan_entry("פיתוח", "סיכום", "פעולה", "01/12/2026")
+            ai_tools.log_action_plan.invoke(
+                {
+                    "department": "פיתוח",
+                    "summary": "סיכום",
+                    "action_item": "פעולה",
+                    "due_date": "01/12/2026",
+                }
+            )
+
+    def test_sql_tool_binds_parameters_and_blocks_writes_and_sensitive_columns(self):
+        self._save_report("פיתוח", 8)
+
+        result = json.loads(
+            ai_tools.run_sql_query.invoke(
+                {
+                    "query": "SELECT department, urgency FROM reports WHERE urgency = ?",
+                    "parameters": [8],
+                }
+            )
+        )
+        assert result["rows"] == [{"department": "פיתוח", "urgency": 8}]
+
+        with pytest.raises(ValueError):
+            ai_tools.run_sql_query.invoke({"query": "DELETE FROM reports"})
+        with pytest.raises(ValueError):
+            ai_tools.run_sql_query.invoke(
+                {"query": "WITH sample AS (SELECT 1) DELETE FROM reports"}
+            )
+        with pytest.raises(ValueError):
+            ai_tools.run_sql_query.invoke(
+                {"query": "SELECT personal_id FROM reports"}
+            )
+        with pytest.raises(ValueError):
+            ai_tools.run_sql_query.invoke({"query": "SELECT summary FROM reports"})
+        with pytest.raises(ValueError):
+            ai_tools.run_sql_query.invoke(
+                {"query": "SELECT 1; DELETE FROM reports"}
+            )
+
+    def test_pandas_tool_aggregates_without_returning_report_text(self):
+        self._save_report("פיתוח", 8)
+        self._save_report("פיתוח", 4)
+        self._save_report("שיווק", 6)
+
+        result = json.loads(
+            ai_tools.run_pandas_analysis.invoke(
+                {
+                    "group_by": "department",
+                    "metric": "urgency",
+                    "aggregation": "mean",
+                }
+            )
+        )
+        assert {
+            item["department"]: item["mean_urgency"] for item in result["groups"]
+        } == {
+            "פיתוח": 6.0,
+            "שיווק": 6.0,
+        }
+        assert "12345" not in json.dumps(result, ensure_ascii=False)
+
+    def test_telegram_tool_rejects_nonurgent_and_reports_delivery_failure(self, monkeypatch):
+        with pytest.raises(ValueError, match="8 and above"):
+            ai_tools.send_telegram_alert.invoke(
+                {"urgency": 7, "department": "פיתוח", "summary": "עומס"}
+            )
+
+        monkeypatch.setattr(utils, "TELEGRAM_TOKEN", "token")
+        monkeypatch.setattr(utils, "TELEGRAM_CHAT_ID", "chat")
+        with patch("utils.send_telegram_alert", return_value=False):
+            result = json.loads(
+                ai_tools.send_telegram_alert.invoke(
+                    {"urgency": 8, "department": "פיתוח", "summary": "עומס"}
+                )
+            )
+        assert result["success"] is False
 
 
 # ============================================================
