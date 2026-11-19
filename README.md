@@ -57,6 +57,146 @@ teamcare-ai/
 └── .env.example        # Environment variables template
 ```
 
+## 🔄 System Flow & Architecture
+
+### 1. High-Level System Overview
+
+```mermaid
+flowchart LR
+    UI["Streamlit UI<br/>app.py<br/>Employee · HR · chat"]
+    AI["AI services<br/>ai_engine.py<br/>Gemini · policy RAG"]
+    Agent["ReAct agent<br/>LangGraph · tools.py"]
+    DB[("Data layer<br/>database.py<br/>SQLite")]
+
+    UI -->|"Feedback"| AI
+    AI -->|"Validated reports · policies"| DB
+    UI <-->|"HR data"| DB
+    UI <-->|"Chat · answer · chart"| Agent
+    Agent <-->|"Model · embeddings"| AI
+    Agent <-->|"Read · write actions"| DB
+
+    classDef layer fill:#eff6ff,stroke:#64748b,stroke-width:2px,color:#0f172a,font-size:20px;
+    class UI,AI,Agent,DB layer;
+```
+
+### 2. Feedback Analysis & Semantic RAG Pipeline
+
+```mermaid
+flowchart TD
+    subgraph Feedback["Feedback analysis · app.py + ai_engine.py"]
+        direction LR
+        Employee["Employee<br/>feedback form"]
+        Prompt["Prompt engineering<br/>Treat text as data"]
+        Gemini["Google Gemini API<br/>Structured analysis"]
+        Validate["Validate output<br/>Schema · score ranges"]
+        Retry{"Valid?"}
+        RetryPolicy["Retry<br/>Up to 3 attempts"]
+        SaveReport["Save analyzed<br/>report"]
+        Urgency{"Urgency<br/>≥ 8?"}
+        Telegram["Telegram alert<br/>High urgency"]
+        Submission["Submission<br/>result"]
+        Failure["Analysis<br/>failure"]
+    end
+
+    subgraph PolicyRAG["Policy semantic RAG · ai_engine.py"]
+        direction LR
+        PolicyUpload["HR uploads<br/>policy"]
+        PolicyDB[("SQLite<br/>policies")]
+        LoadChunks["Load policies<br/>Split into chunks"]
+        EmbedDocs["Gemini Embeddings<br/>gemini-embedding-2"]
+        PolicyIndex[("FAISS index<br/>Built per search")]
+        PolicyQuestion["Policy search<br/>query"]
+        EmbedQuery["Embed query"]
+        Results["Relevant excerpts<br/>and source titles"]
+    end
+
+    Employee --> Prompt --> Gemini --> Validate --> Retry
+    Retry -->|"No"| RetryPolicy --> Gemini
+    Retry -.->|"Retries exhausted"| Failure
+    Retry -->|"Yes"| SaveReport
+    SaveReport --> Urgency
+    Urgency -->|"Yes"| Telegram --> Submission
+    Urgency -->|"No"| Submission
+
+    PolicyUpload --> PolicyDB
+    PolicyDB --> LoadChunks --> EmbedDocs --> PolicyIndex
+    PolicyQuestion --> EmbedQuery --> PolicyIndex --> Results
+    Submission ~~~ PolicyUpload
+
+    classDef input fill:#eff6ff,stroke:#60a5fa,stroke-width:2px,color:#0f172a,font-size:20px;
+    classDef process fill:#f8fafc,stroke:#94a3b8,stroke-width:2px,color:#0f172a,font-size:20px;
+    classDef ai fill:#eef2ff,stroke:#818cf8,stroke-width:2px,color:#0f172a,font-size:20px;
+    classDef store fill:#fff7ed,stroke:#fb923c,stroke-width:2px,color:#0f172a,font-size:20px;
+    class Employee,PolicyUpload,PolicyQuestion input;
+    class Prompt,Validate,Retry,RetryPolicy,SaveReport,Urgency,Results,Submission,Failure process;
+    class Gemini,EmbedDocs,EmbedQuery ai;
+    class PolicyDB,PolicyIndex,Telegram store;
+```
+
+### 3. Autonomous HR Agent · LangGraph ReAct & Tools
+
+```mermaid
+flowchart TD
+    subgraph Interaction["Conversation and ReAct loop"]
+        direction LR
+        HR["HR question"]
+        Chat["Streamlit chat UI"]
+        Memory["Session<br/>history"]
+        Model["Gemini chat model"]
+        Agent["LangGraph<br/>ReAct agent"]
+        Decision{"Tool<br/>needed?"}
+        Answer["Final answer"]
+        HR --> Chat --> Memory --> Agent --> Model --> Decision
+        Decision -->|"No"| Answer
+    end
+
+    subgraph Dispatch["Tool dispatch · tools.py"]
+        direction TB
+        ToolNode["LangGraph ToolNode"]
+        DataTools["DATA TOOLS<br/>Read-only SQL<br/>Pandas metrics<br/>Anomaly scan"]
+        RAGTools["RAG TOOLS<br/>Policy search · FAISS<br/>Department feedback search"]
+        ActionTools["ACTIONS & CHARTS<br/>Plotly chart<br/>Action plan<br/>Urgent Telegram alert"]
+        Observation["Tool observations"]
+    end
+
+    subgraph Resources["Data and rendering"]
+        direction LR
+        SQLite[("SQLite<br/>Reports · policies · plans")]
+        PolicyFAISS[("Policy FAISS")]
+        FeedbackFAISS[("Department feedback FAISS")]
+        PlotlyFigure["Plotly figure"]
+        SessionState["Streamlit session_state"]
+        TelegramAPI["Telegram API"]
+    end
+
+    Progress["Streamlit tool progress"]
+
+    Decision -->|"Yes"| ToolNode
+    ToolNode --> DataTools & RAGTools & ActionTools
+
+    DataTools --> SQLite
+    RAGTools --> PolicyFAISS & FeedbackFAISS
+    ActionTools --> PlotlyFigure & SQLite & TelegramAPI
+    PlotlyFigure --> SessionState
+
+    DataTools & RAGTools & ActionTools --> Observation
+    Observation -.->|"Next turn"| Model
+    Answer --> Chat
+    SessionState -->|"Render chart under answer"| Chat
+    ToolNode --> Progress --> Chat
+
+    classDef ui fill:#eff6ff,stroke:#60a5fa,stroke-width:2px,color:#0f172a,font-size:20px;
+    classDef agent fill:#eef2ff,stroke:#818cf8,stroke-width:2px,color:#0f172a,font-size:20px;
+    classDef tool fill:#f0fdf4,stroke:#4ade80,stroke-width:2px,color:#0f172a,font-size:20px;
+    classDef store fill:#fff7ed,stroke:#fb923c,stroke-width:2px,color:#0f172a,font-size:19px;
+    class HR,Chat,Answer,Progress ui;
+    class Memory,Model,Agent,Decision,ToolNode,Observation agent;
+    class DataTools,RAGTools,ActionTools tool;
+    class SQLite,PolicyFAISS,FeedbackFAISS,PlotlyFigure,SessionState,TelegramAPI store;
+```
+
+The policy FAISS index is assembled from the current SQLite policy records when a semantic search is performed; it is not a separately persisted vector database. Agent SQL is read-only, while action plans are saved through the dedicated application database helper. The feedback investigation tool (`investigate_department_root_cause`) limits retrieval to open reports in the requested department. For readability, tool labels in diagram 3 are abbreviated: data tools are `run_sql_query`, `run_pandas_analysis`, and `detect_organizational_anomalies`; retrieval tools are `search_company_policies_rag` and `investigate_department_root_cause`; actions are `generate_comparison_chart`, `log_action_plan`, and `send_telegram_alert`.
+
 ---
 
 ## ⚙️ Installation & Setup
