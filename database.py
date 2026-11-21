@@ -44,6 +44,14 @@ def init_db():
                   due_date TEXT NOT NULL,
                   created_at TEXT NOT NULL,
                   status TEXT NOT NULL DEFAULT 'פתוחה')''')
+    c.execute(
+        "CREATE INDEX IF NOT EXISTS idx_reports_department_status "
+        "ON reports (department, status)"
+    )
+    c.execute(
+        "CREATE INDEX IF NOT EXISTS idx_action_plans_status_due_date "
+        "ON action_plans (status, due_date)"
+    )
     conn.commit()
     conn.close()
 

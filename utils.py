@@ -2,7 +2,7 @@ import requests
 import os
 import sqlite3
 import streamlit as st
-from datetime import datetime
+from datetime import date, datetime
 from dotenv import load_dotenv 
 import re
 
@@ -49,6 +49,37 @@ def log_access(status, details=""):
               (now, status, details))
     conn.commit()
     conn.close()
+
+def read_attachment(file_path):
+    """Return attachment bytes if the referenced file is still available."""
+    if not isinstance(file_path, (str, os.PathLike)) or not file_path:
+        return None
+    if not os.path.exists(file_path):
+        return None
+    try:
+        with open(file_path, "rb") as attachment:
+            return attachment.read()
+    except FileNotFoundError:
+        return None
+
+
+def summarize_action_plans(action_plans, today=None):
+    """Count active and overdue plans using their ISO due dates."""
+    today = today or date.today()
+    active_count = 0
+    overdue_count = 0
+    for _, plan in action_plans.iterrows():
+        if plan["status"] not in {"פתוחה", "בטיפול"}:
+            continue
+        active_count += 1
+        try:
+            due_date = date.fromisoformat(str(plan["due_date"]))
+        except (TypeError, ValueError):
+            continue
+        if due_date < today:
+            overdue_count += 1
+    return active_count, overdue_count
+
 
 def is_valid_employee_id(pid):
     """בודק אם מספר העובד תקין: 5 עד 8 ספרות."""

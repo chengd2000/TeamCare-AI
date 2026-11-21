@@ -4,6 +4,7 @@ import os
 import html
 import json
 from datetime import date, datetime
+import time
 import plotly.io as pio
 import database as db
 import ai_engine as ai
@@ -16,6 +17,8 @@ from dotenv import load_dotenv
 load_dotenv()
 
 ADMIN_CODE = os.getenv("ADMIN_CODE", "NONE_SET")
+ADMIN_MAX_FAILED_ATTEMPTS = 3
+ADMIN_COOLDOWN_SECONDS = 60
 
 # הגדרות דף
 st.set_page_config(
@@ -40,17 +43,56 @@ with st.sidebar:
     
     access_granted = False
     if "מנהל" in mode:
-        admin_code = st.text_input("קוד גישה", type="password")
-        if admin_code == ADMIN_CODE: 
-            if not st.session_state.get('logged_in', False):
-                utils.log_access("כניסה מוצלחת")
-                st.session_state['logged_in'] = True
-            access_granted = True
-            st.success("גישה מאושרת")
-        elif admin_code != "":
-            utils.log_access("ניסיון כשל", "הוזן קוד שגוי")
-            st.session_state['logged_in'] = False
-            st.error("קוד שגוי")
+        locked_until = st.session_state.get("admin_login_locked_until", 0)
+        cooldown_remaining = locked_until - time.monotonic()
+        if cooldown_remaining > 0:
+            st.session_state["logged_in"] = False
+            st.error(
+                "הגישה ננעלה זמנית לאחר ניסיונות שגויים. "
+                f"ניתן לנסות שוב בעוד {int(cooldown_remaining + 0.999)} שניות."
+            )
+            st.button("בדוק שוב אם הנעילה הסתיימה")
+        else:
+            if locked_until:
+                st.session_state.pop("admin_login_locked_until", None)
+                st.session_state["admin_failed_attempts"] = 0
+            with st.form("admin_login_form", clear_on_submit=True):
+                admin_code = st.text_input("קוד גישה", type="password")
+                login_submitted = st.form_submit_button("כניסת מנהל")
+
+            if login_submitted:
+                if admin_code == ADMIN_CODE:
+                    if not st.session_state.get("logged_in", False):
+                        utils.log_access("כניסה מוצלחת")
+                    st.session_state["logged_in"] = True
+                    st.session_state["admin_failed_attempts"] = 0
+                    st.session_state.pop("admin_login_locked_until", None)
+                else:
+                    utils.log_access("ניסיון כשל", "הוזן קוד שגוי")
+                    st.session_state["logged_in"] = False
+                    failed_attempts = (
+                        st.session_state.get("admin_failed_attempts", 0) + 1
+                    )
+                    st.session_state["admin_failed_attempts"] = failed_attempts
+                    if failed_attempts >= ADMIN_MAX_FAILED_ATTEMPTS:
+                        st.session_state["admin_login_locked_until"] = (
+                            time.monotonic() + ADMIN_COOLDOWN_SECONDS
+                        )
+                        st.session_state["admin_failed_attempts"] = 0
+                        st.error(
+                            "הגישה ננעלה זמנית לאחר 3 ניסיונות שגויים. "
+                            f"ניתן לנסות שוב בעוד {ADMIN_COOLDOWN_SECONDS} שניות."
+                        )
+                    else:
+                        st.error(
+                            f"קוד שגוי. נותרו "
+                            f"{ADMIN_MAX_FAILED_ATTEMPTS - failed_attempts} ניסיונות "
+                            "לפני נעילה זמנית."
+                        )
+            elif st.session_state.get("logged_in", False):
+                st.success("גישה מאושרת")
+
+            access_granted = st.session_state.get("logged_in", False)
 
 # --- ממשק דיווח עובד ---
 if mode == "📝 דיווח / משוב עובד":
@@ -157,8 +199,18 @@ elif mode == "🔐 כניסת מנהל / HR":
                                 st.write(f"👤 **עובד:** {row['name']} ({row['personal_id']}){dept_display}")
                                 st.write(f"📝 **תקציר:** {row['summary']}")
                                 if row['file_path']:
-                                    with open(row['file_path'], "rb") as f:
-                                        st.download_button(f"📥 הורד קובץ מצורף פנייה {row['id']}", f, file_name=os.path.basename(row['file_path']))
+                                    attachment = utils.read_attachment(row['file_path'])
+                                    if attachment is not None:
+                                        st.download_button(
+                                            f"📥 הורד קובץ מצורף פנייה {row['id']}",
+                                            attachment,
+                                            file_name=os.path.basename(row['file_path']),
+                                        )
+                                    else:
+                                        st.warning(
+                                            f"הקובץ המצורף לפנייה {row['id']} "
+                                            "אינו זמין בדיסק."
+                                        )
 
                 st.divider()
                 m1, m2, m3, m4 = st.columns(4)
@@ -190,9 +242,16 @@ elif mode == "🔐 כניסת מנהל / HR":
                         st.warning("אנא כתוב הערה כדי לתעד את הפעולה בציר הזמן.")
 
                 if current_row['file_path']:
-                    st.info(f"📎 פנייה זו כוללת קובץ מצורף.")
-                    with open(current_row['file_path'], "rb") as f:
-                        st.download_button("📥 לחץ כאן להורדת הקובץ", f, file_name=os.path.basename(current_row['file_path']))
+                    attachment = utils.read_attachment(current_row['file_path'])
+                    if attachment is not None:
+                        st.info(f"📎 פנייה זו כוללת קובץ מצורף.")
+                        st.download_button(
+                            "📥 לחץ כאן להורדת הקובץ",
+                            attachment,
+                            file_name=os.path.basename(current_row['file_path']),
+                        )
+                    else:
+                        st.warning("הקובץ המצורף אינו זמין בדיסק.")
 
                 with st.expander(f"🕒 צפה בציר זמן (Audit Trail) עבור פנייה {selected_id}"):
                     st.text(current_row['history'] if current_row['history'] else "אין תיעוד זמין.")
@@ -233,24 +292,29 @@ elif mode == "🔐 כניסת מנהל / HR":
             if "action_plan_status_message" in st.session_state:
                 st.success(st.session_state.pop("action_plan_status_message"))
             if not df_action_plans.empty:
-                active_plans = df_action_plans[
-                    df_action_plans["status"].isin(["פתוחה", "בטיפול"])
-                ]
-                due_dates = pd.to_datetime(
-                    df_action_plans["due_date"], format="%Y-%m-%d", errors="coerce"
-                ).dt.date
-                overdue_plans = df_action_plans[
-                    due_dates.lt(date.today())
-                    & df_action_plans["status"].isin(["פתוחה", "בטיפול"])
-                ]
+                active_count, overdue_count = utils.summarize_action_plans(
+                    df_action_plans, today=date.today()
+                )
                 plan_metrics = st.columns(2)
-                plan_metrics[0].metric("תוכניות פתוחות ובטיפול", len(active_plans))
-                plan_metrics[1].metric("תוכניות פעילות באיחור", len(overdue_plans))
-                if not overdue_plans.empty:
+                plan_metrics[0].metric("תוכניות פתוחות ובטיפול", active_count)
+                plan_metrics[1].metric("תוכניות פעילות באיחור", overdue_count)
+                if overdue_count:
                     st.warning(
-                        f"יש {len(overdue_plans)} תוכניות פעילות שמועד היעד שלהן עבר."
+                        f"יש {overdue_count} תוכניות פעילות שמועד היעד שלהן עבר."
                     )
-                st.dataframe(df_action_plans, use_container_width=True, hide_index=True)
+                plan_status_filter = st.selectbox(
+                    "סינון תוכניות לפי סטטוס",
+                    ["הכל", "פתוחה", "בטיפול", "הושלמה"],
+                    key="action_plan_status_filter",
+                )
+                displayed_plans = df_action_plans
+                if plan_status_filter != "הכל":
+                    displayed_plans = df_action_plans[
+                        df_action_plans["status"] == plan_status_filter
+                    ]
+                st.dataframe(
+                    displayed_plans, use_container_width=True, hide_index=True
+                )
                 st.markdown("**עדכון סטטוס תוכנית פעולה**")
                 plan_ids = [int(plan_id) for plan_id in df_action_plans["id"]]
                 plan_labels = {

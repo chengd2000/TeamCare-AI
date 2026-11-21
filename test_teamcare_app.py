@@ -101,6 +101,28 @@ class TestUtils:
             assert "INSERT INTO access_logs" in sql
             assert params[1] == "כניסה מוצלחת"
 
+    def test_read_attachment_returns_none_when_file_is_missing(self, tmp_path):
+        missing_file = tmp_path / "missing.pdf"
+
+        assert utils.read_attachment(str(missing_file)) is None
+        assert utils.read_attachment("") is None
+
+    def test_summarize_action_plans_counts_overdue_dates_exactly(self):
+        plans = pd.DataFrame(
+            [
+                {"status": "פתוחה", "due_date": "2026-03-09"},
+                {"status": "בטיפול", "due_date": "2026-03-10"},
+                {"status": "פתוחה", "due_date": "2026-03-11"},
+                {"status": "הושלמה", "due_date": "2026-03-01"},
+                {"status": "פתוחה", "due_date": ""},
+                {"status": "בטיפול", "due_date": "not-a-date"},
+            ]
+        )
+
+        assert utils.summarize_action_plans(
+            plans, today=datetime(2026, 3, 10).date()
+        ) == (5, 1)
+
 
 # ============================================================
 # 2. בדיקות מנגנון ה-AI וה-RAG (ai_engine.py)
@@ -302,12 +324,16 @@ class TestDatabase:
         cursor = conn.cursor()
         cursor.execute("SELECT name FROM sqlite_master WHERE type='table';")
         tables = [row[0] for row in cursor.fetchall()]
-        conn.close()
 
         assert "reports" in tables
         assert "policies" in tables
         assert "access_logs" in tables
         assert "action_plans" in tables
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='index';")
+        indexes = {row[0] for row in cursor.fetchall()}
+        conn.close()
+        assert "idx_reports_department_status" in indexes
+        assert "idx_action_plans_status_due_date" in indexes
 
     def test_save_and_load_reports(self):
         """בדיקת שמירת דיווח עובד ושליפתו מחדש"""
