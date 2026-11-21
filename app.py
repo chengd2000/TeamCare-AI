@@ -3,7 +3,7 @@ import pandas as pd
 import os
 import html
 import json
-from datetime import datetime
+from datetime import date, datetime
 import plotly.io as pio
 import database as db
 import ai_engine as ai
@@ -49,6 +49,7 @@ with st.sidebar:
             st.success("גישה מאושרת")
         elif admin_code != "":
             utils.log_access("ניסיון כשל", "הוזן קוד שגוי")
+            st.session_state['logged_in'] = False
             st.error("קוד שגוי")
 
 # --- ממשק דיווח עובד ---
@@ -229,8 +230,77 @@ elif mode == "🔐 כניסת מנהל / HR":
 
             st.divider()
             st.subheader("✅ תוכניות פעולה למעקב")
+            if "action_plan_status_message" in st.session_state:
+                st.success(st.session_state.pop("action_plan_status_message"))
             if not df_action_plans.empty:
+                active_plans = df_action_plans[
+                    df_action_plans["status"].isin(["פתוחה", "בטיפול"])
+                ]
+                due_dates = pd.to_datetime(
+                    df_action_plans["due_date"], format="%Y-%m-%d", errors="coerce"
+                ).dt.date
+                overdue_plans = df_action_plans[
+                    due_dates.lt(date.today())
+                    & df_action_plans["status"].isin(["פתוחה", "בטיפול"])
+                ]
+                plan_metrics = st.columns(2)
+                plan_metrics[0].metric("תוכניות פתוחות ובטיפול", len(active_plans))
+                plan_metrics[1].metric("תוכניות פעילות באיחור", len(overdue_plans))
+                if not overdue_plans.empty:
+                    st.warning(
+                        f"יש {len(overdue_plans)} תוכניות פעילות שמועד היעד שלהן עבר."
+                    )
                 st.dataframe(df_action_plans, use_container_width=True, hide_index=True)
+                st.markdown("**עדכון סטטוס תוכנית פעולה**")
+                plan_ids = [int(plan_id) for plan_id in df_action_plans["id"]]
+                plan_labels = {
+                    int(row["id"]): (
+                        f"{row['id']} — {row['department']}: {row['action_item']}"
+                    )
+                    for _, row in df_action_plans.iterrows()
+                }
+                with st.form("action_plan_status_form"):
+                    selected_plan_id = st.selectbox(
+                        "בחר תוכנית פעולה לפי מזהה",
+                        options=plan_ids,
+                        format_func=lambda plan_id: plan_labels[plan_id],
+                    )
+                    selected_plan = df_action_plans[
+                        df_action_plans["id"] == selected_plan_id
+                    ]
+                    current_plan_status = (
+                        str(selected_plan.iloc[0]["status"])
+                        if not selected_plan.empty
+                        else "פתוחה"
+                    )
+                    plan_statuses = ["פתוחה", "בטיפול", "הושלמה"]
+                    selected_status = st.selectbox(
+                        "סטטוס חדש",
+                        options=plan_statuses,
+                        index=(
+                            plan_statuses.index(current_plan_status)
+                            if current_plan_status in plan_statuses
+                            else 0
+                        ),
+                    )
+                    update_plan_status = st.form_submit_button("עדכן סטטוס")
+                    if update_plan_status:
+                        if db.update_action_plan_status(
+                            selected_plan_id, selected_status
+                        ):
+                            utils.log_access(
+                                "עדכון סטטוס תוכנית פעולה",
+                                f"תוכנית {selected_plan_id} עודכנה ל-{selected_status}",
+                            )
+                            st.session_state["action_plan_status_message"] = (
+                                f"סטטוס תוכנית {selected_plan_id} עודכן ל-"
+                                f"{selected_status}."
+                            )
+                            st.rerun()
+                        else:
+                            st.error(
+                                "לא ניתן לעדכן את הסטטוס: תוכנית הפעולה לא נמצאה."
+                            )
             else:
                 st.info("עדיין לא תועדו תוכניות פעולה.")
         
@@ -256,6 +326,8 @@ elif mode == "🔐 כניסת מנהל / HR":
         with tab_rag:
             st.header("📚 העלאה וניהול נהלי חברה (בסיס ידע RAG)")
             st.write("העלה לכאן מסמכי מדיניות ארגונית, ספרי עובד או נוהלי רווחה כדי שה-AI ישתמש בהם במענה לשאלות מנהלים.")
+            if "policy_management_message" in st.session_state:
+                st.success(st.session_state.pop("policy_management_message"))
             
             with st.form("policy_upload_form", clear_on_submit=True):
                 policy_title = st.text_input("כותרת המסמך או הנוהל (למשל: 'נוהל חופשות והיעדרויות 2026')")
@@ -265,7 +337,10 @@ elif mode == "🔐 כניסת מנהל / HR":
                 if submit_policy:
                     if policy_title and policy_text_content:
                         db.save_policy_to_db(policy_title, policy_text_content)
-                        st.success(f"✅ הנוהל '{policy_title}' נוסף בהצלחה לבסיס הידע של ה-RAG!")
+                        utils.log_access("הוספת נוהל", f"נוהל חדש: {policy_title}")
+                        st.session_state["policy_management_message"] = (
+                            f"✅ הנוהל '{policy_title}' נוסף בהצלחה לבסיס הידע של ה-RAG."
+                        )
                         st.rerun()
                     else:
                         st.error("⚠️ נא למלא את כותרת המסמך ואת תוכנו.")
@@ -273,7 +348,99 @@ elif mode == "🔐 כניסת מנהל / HR":
             st.divider()
             st.subheader("📋 נהלים ומסמכים קיימים במערכת")
             if not df_policies.empty:
-                st.dataframe(df_policies[['id', 'title', 'uploaded_date']], use_container_width=True)
+                st.dataframe(
+                    df_policies[
+                        ['id', 'title', 'uploaded_date', 'updated_date']
+                    ],
+                    use_container_width=True,
+                )
+                policy_ids = [int(policy_id) for policy_id in df_policies["id"]]
+                policy_titles = {
+                    int(row["id"]): str(row["title"])
+                    for _, row in df_policies.iterrows()
+                }
+                selected_policy_id = st.selectbox(
+                    "בחר נוהל לעריכה או למחיקה",
+                    options=policy_ids,
+                    format_func=lambda policy_id: (
+                        f"{policy_id} — {policy_titles[policy_id]}"
+                    ),
+                    key="managed_policy_id",
+                )
+                selected_policy_rows = df_policies[
+                    df_policies["id"] == selected_policy_id
+                ].reset_index(drop=True)
+                if selected_policy_rows.empty:
+                    st.warning(
+                        "הנוהל שנבחר כבר אינו קיים. יש לבחור נוהל אחר מהרשימה."
+                    )
+                else:
+                    selected_policy = selected_policy_rows.iloc[0]
+                    with st.form(f"policy_edit_form_{selected_policy_id}"):
+                        edited_title = st.text_input(
+                            "כותרת הנוהל",
+                            value=str(selected_policy["title"]),
+                            key=f"policy_title_{selected_policy_id}",
+                        )
+                        edited_content = st.text_area(
+                            "תוכן הנוהל",
+                            value=str(selected_policy["content"]),
+                            height=200,
+                            key=f"policy_content_{selected_policy_id}",
+                        )
+                        submit_edit = st.form_submit_button("שמור שינויים בנוהל")
+                        if submit_edit:
+                            if edited_title.strip() and edited_content.strip():
+                                if db.update_policy_in_db(
+                                    selected_policy_id,
+                                    edited_title.strip(),
+                                    edited_content,
+                                ):
+                                    utils.log_access(
+                                        "עריכת נוהל",
+                                        f"נוהל {selected_policy_id}: "
+                                        f"{edited_title.strip()}",
+                                    )
+                                    st.session_state["policy_management_message"] = (
+                                        f"✅ הנוהל '{edited_title.strip()}' עודכן "
+                                        "בהצלחה."
+                                    )
+                                    st.rerun()
+                                else:
+                                    st.error(
+                                        "לא ניתן לעדכן את הנוהל: הוא לא נמצא במערכת."
+                                    )
+                            else:
+                                st.error("⚠️ יש למלא כותרת ותוכן לנוהל.")
+
+                    st.warning(
+                        f"מחיקת הנוהל '{policy_titles[selected_policy_id]}' היא קבועה "
+                        "ותסיר אותו גם מתוצאות החיפוש."
+                    )
+                    with st.form(f"policy_delete_form_{selected_policy_id}"):
+                        confirm_delete = st.checkbox(
+                            "אני מאשר/ת למחוק נוהל זה לצמיתות",
+                            key=f"policy_delete_confirm_{selected_policy_id}",
+                        )
+                        submit_delete = st.form_submit_button("מחק נוהל")
+                        if submit_delete:
+                            if not confirm_delete:
+                                st.error("יש לאשר את המחיקה לפני ביצועה.")
+                            elif db.delete_policy_from_db(selected_policy_id):
+                                utils.log_access(
+                                    "מחיקת נוהל",
+                                    f"נוהל {selected_policy_id}: "
+                                    f"{policy_titles[selected_policy_id]}",
+                                )
+                                st.session_state["policy_management_message"] = (
+                                    f"🗑️ הנוהל '{policy_titles[selected_policy_id]}' "
+                                    "נמחק בהצלחה."
+                                )
+                                st.rerun()
+                            else:
+                                st.error(
+                                    "לא ניתן למחוק את הנוהל: הוא לא נמצא במערכת."
+                                )
             else:
                 st.info("עדיין לא הועלו נהלים למערכת.")
 

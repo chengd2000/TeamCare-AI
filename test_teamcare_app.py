@@ -164,6 +164,66 @@ class TestAIEngine:
         res_empty, sources_empty = ai_engine.semantic_search_policies("שאלה", empty_df)
         assert res_empty == "" or "אין" in res_empty
 
+    def test_policy_index_cache_is_reused_and_refreshed_after_edit_and_delete(
+        self, tmp_path, monkeypatch
+    ):
+        monkeypatch.setattr(db, "DB_NAME", str(tmp_path / "policy_rag.db"))
+        db.init_db()
+        db.save_policy_to_db("נוהל ישן", "תוכן ישן לנוהל")
+        embedding_calls = []
+
+        def fake_embedding(text, task_type="RETRIEVAL_DOCUMENT"):
+            embedding_calls.append((text, task_type))
+            return [1.0, 0.0]
+
+        monkeypatch.setattr(ai_engine, "get_embedding", fake_embedding)
+        first_result, _ = ai_engine.semantic_search_policies("תוכן")
+        first_index_embedding_calls = [
+            call for call in embedding_calls if call[1] == "RETRIEVAL_DOCUMENT"
+        ]
+        second_result, _ = ai_engine.semantic_search_policies("תוכן")
+
+        assert "תוכן ישן לנוהל" in first_result
+        assert second_result == first_result
+        assert [
+            call for call in embedding_calls if call[1] == "RETRIEVAL_DOCUMENT"
+        ] == first_index_embedding_calls
+        assert len(list((tmp_path / "policy_rag.db.policy_index").glob("*.index"))) == 1
+
+        policies = db.load_all_policies()
+        policy_id = int(policies.iloc[0]["id"])
+        assert db.update_policy_in_db(policy_id, "נוהל מעודכן", "תוכן חדש לנוהל")
+        edited_result, _ = ai_engine.semantic_search_policies("תוכן")
+        assert "תוכן חדש לנוהל" in edited_result
+        assert "תוכן ישן לנוהל" not in edited_result
+
+        assert db.delete_policy_from_db(policy_id)
+        deleted_result, deleted_sources = ai_engine.semantic_search_policies("תוכן")
+        assert "נוהל מעודכן" not in deleted_result
+        assert "תוכן חדש לנוהל" not in deleted_result
+        assert deleted_sources == []
+        assert not list((tmp_path / "policy_rag.db.policy_index").glob("*.index"))
+
+    def test_policy_search_falls_back_to_lexical_matching(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(db, "DB_NAME", str(tmp_path / "lexical_policy.db"))
+        policies = pd.DataFrame(
+            {
+                "title": ["נוהל חופשה"],
+                "content": ["עובד רשאי לצאת לחופשה בהתאם לזכאות"],
+            }
+        )
+        monkeypatch.setattr(
+            ai_engine,
+            "get_embedding",
+            MagicMock(side_effect=RuntimeError("embedding service unavailable")),
+        )
+
+        result, sources = ai_engine.semantic_search_policies("זכאות חופשה", policies)
+
+        assert "עובד רשאי לצאת לחופשה" in result
+        assert "חיפוש סמנטי לא היה זמין" in result
+        assert sources == ["נוהל חופשה"]
+
     def test_agent_tools_are_typed_langchain_tools(self):
         tool_names = {agent_tool.name for agent_tool in ai_tools.AGENT_TOOLS}
         assert {
@@ -312,6 +372,53 @@ class TestDatabase:
         assert len(df_policies) == 1
         assert df_policies.iloc[0]['title'] == "נוהל חופשה"
 
+    def test_policy_update_and_delete(self):
+        db.save_policy_to_db("נוהל מקורי", "תוכן מקורי")
+        original_policy = db.load_all_policies().iloc[0]
+        policy_id = int(original_policy["id"])
+        original_uploaded_date = original_policy["uploaded_date"]
+        assert pd.isna(original_policy["updated_date"])
+
+        assert db.update_policy_in_db(policy_id, "נוהל מעודכן", "תוכן מעודכן")
+        updated_policy = db.load_all_policies().iloc[0]
+        assert updated_policy["title"] == "נוהל מעודכן"
+        assert updated_policy["content"] == "תוכן מעודכן"
+        assert updated_policy["uploaded_date"] == original_uploaded_date
+        assert isinstance(updated_policy["updated_date"], str)
+        assert updated_policy["updated_date"]
+        assert not db.update_policy_in_db(policy_id + 100, "חסר", "חסר")
+
+        assert db.delete_policy_from_db(policy_id)
+        assert db.load_all_policies().empty
+        assert not db.delete_policy_from_db(policy_id)
+
+    def test_db_init_migrates_updated_date_for_existing_policies(
+        self, tmp_path, monkeypatch
+    ):
+        legacy_db = tmp_path / "legacy_teamcare.db"
+        with sqlite3.connect(legacy_db) as conn:
+            conn.execute(
+                """CREATE TABLE policies (
+                       id INTEGER PRIMARY KEY AUTOINCREMENT,
+                       title TEXT,
+                       content TEXT,
+                       uploaded_date TEXT
+                   )"""
+            )
+            conn.execute(
+                """INSERT INTO policies (title, content, uploaded_date)
+                   VALUES (?, ?, ?)""",
+                ("נוהל קיים", "תוכן קיים", "01/01/2020 10:00"),
+            )
+
+        monkeypatch.setattr(db, "DB_NAME", str(legacy_db))
+        db.init_db()
+        policy = db.load_all_policies().iloc[0]
+
+        assert policy["title"] == "נוהל קיים"
+        assert policy["uploaded_date"] == "01/01/2020 10:00"
+        assert pd.isna(policy["updated_date"])
+
     def test_action_plan_save_and_load(self):
         """בדיקת שמירת תוכנית פעולה וטעינתה"""
         entry_id = db.save_action_plan(
@@ -322,6 +429,19 @@ class TestDatabase:
         assert len(plans) == 1
         assert plans.iloc[0]["id"] == entry_id
         assert plans.iloc[0]["due_date"] == "2026-12-01"
+
+    def test_update_action_plan_status(self):
+        plan_id = db.save_action_plan(
+            "פיתוח", "בדיקת עומסים", "בחינת חלוקת משימות", "2026-12-01"
+        )
+
+        assert db.update_action_plan_status(plan_id, "בטיפול")
+        plans = db.load_all_action_plans()
+        assert plans.iloc[0]["id"] == plan_id
+        assert plans.iloc[0]["status"] == "בטיפול"
+
+        assert not db.update_action_plan_status(plan_id + 100, "הושלמה")
+        assert db.load_all_action_plans().iloc[0]["status"] == "בטיפול"
 
 
 class TestGeminiTools:

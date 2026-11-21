@@ -1,6 +1,7 @@
 """LangGraph ReAct agent, Gemini model access, and policy FAISS retrieval."""
 
 import json
+import hashlib
 import os
 import re
 import time
@@ -169,13 +170,15 @@ def get_embedding(
     return _create_embeddings(task_type=task_type).embed_query(text)
 
 
-def build_faiss_index(policies_df: pd.DataFrame):
+def build_faiss_index(
+    policies_df: pd.DataFrame,
+) -> tuple[Any, list[dict[str, Any]]]:
     """Build a FAISS index from policy paragraphs and their source metadata."""
     if policies_df.empty:
         return None, []
 
     embeddings_list: list[list[float]] = []
-    metadata_list: list[dict[str, str]] = []
+    metadata_list: list[dict[str, Any]] = []
     for _, row in policies_df.iterrows():
         title = str(row.get("title", "ללא כותרת"))
         content = str(row.get("content", ""))
@@ -184,7 +187,14 @@ def build_faiss_index(policies_df: pd.DataFrame):
             chunks = [content.strip()]
         for chunk in chunks:
             embeddings_list.append(get_embedding(chunk))
-            metadata_list.append({"title": title, "content": chunk})
+            policy_id = row.get("id")
+            metadata_list.append(
+                {
+                    "policy_id": None if policy_id is None or pd.isna(policy_id) else str(policy_id),
+                    "title": title,
+                    "content": chunk,
+                }
+            )
 
     if not embeddings_list:
         return None, []
@@ -192,6 +202,115 @@ def build_faiss_index(policies_df: pd.DataFrame):
     index = faiss.IndexFlatL2(matrix.shape[1])
     index.add(matrix)
     return index, metadata_list
+
+
+def _policy_fingerprint(policies_df: pd.DataFrame) -> str:
+    """Return a stable fingerprint for the policy data used by the index."""
+    policies = []
+    for _, row in policies_df.iterrows():
+        policy_id = row.get("id")
+        policies.append(
+            {
+                "id": None if policy_id is None or pd.isna(policy_id) else str(policy_id),
+                "title": str(row.get("title", "ללא כותרת")),
+                "content": str(row.get("content", "")),
+            }
+        )
+    serialized = json.dumps(policies, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+
+
+def _policy_cache_directory() -> str:
+    """Keep the policy cache alongside, and scoped to, the active SQLite DB."""
+    return f"{os.path.abspath(db.DB_NAME)}.policy_index"
+
+
+def _clear_policy_index_cache(directory: str, keep: set[str] | None = None) -> None:
+    """Remove obsolete policy index and metadata files from the cache directory."""
+    if not os.path.isdir(directory):
+        return
+    for filename in os.listdir(directory):
+        if filename.endswith((".index", ".json")) and filename not in (keep or set()):
+            path = os.path.join(directory, filename)
+            if os.path.isfile(path):
+                os.remove(path)
+
+
+def _load_cached_policy_index(
+    index_path: str, metadata_path: str, fingerprint: str
+) -> tuple[Any, list[dict[str, Any]]] | None:
+    """Load a persisted index only when its metadata matches the current policies."""
+    if not os.path.isfile(index_path) or not os.path.isfile(metadata_path):
+        return None
+    try:
+        with open(metadata_path, encoding="utf-8") as metadata_file:
+            cache = json.load(metadata_file)
+        metadata = cache.get("items")
+        if (
+            cache.get("fingerprint") != fingerprint
+            or cache.get("version") != 1
+            or not isinstance(metadata, list)
+        ):
+            return None
+        index = faiss.read_index(index_path)
+        if index.ntotal != len(metadata):
+            return None
+        return index, metadata
+    except (OSError, ValueError, TypeError, RuntimeError):
+        return None
+
+
+def _save_cached_policy_index(
+    index: Any, metadata: list[dict[str, Any]], fingerprint: str,
+    index_path: str, metadata_path: str, directory: str,
+) -> None:
+    """Persist an index and its metadata under a content-specific cache key."""
+    os.makedirs(directory, exist_ok=True)
+    temporary_index = f"{index_path}.{os.getpid()}.tmp"
+    temporary_metadata = f"{metadata_path}.{os.getpid()}.tmp"
+    try:
+        faiss.write_index(index, temporary_index)
+        with open(temporary_metadata, "w", encoding="utf-8") as metadata_file:
+            json.dump(
+                {"version": 1, "fingerprint": fingerprint, "items": metadata},
+                metadata_file,
+                ensure_ascii=False,
+            )
+        os.replace(temporary_index, index_path)
+        os.replace(temporary_metadata, metadata_path)
+    finally:
+        for temporary_path in (temporary_index, temporary_metadata):
+            if os.path.exists(temporary_path):
+                os.remove(temporary_path)
+    _clear_policy_index_cache(
+        directory,
+        keep={os.path.basename(index_path), os.path.basename(metadata_path)},
+    )
+
+
+def _get_policy_faiss_index(
+    policies_df: pd.DataFrame,
+) -> tuple[Any, list[dict[str, Any]]]:
+    """Load the unchanged disk cache or rebuild it after a policy mutation."""
+    if policies_df.empty:
+        _clear_policy_index_cache(_policy_cache_directory())
+        return None, []
+
+    fingerprint = _policy_fingerprint(policies_df)
+    directory = _policy_cache_directory()
+    index_path = os.path.join(directory, f"{fingerprint}.index")
+    metadata_path = os.path.join(directory, f"{fingerprint}.json")
+    cached = _load_cached_policy_index(index_path, metadata_path, fingerprint)
+    if cached is not None:
+        return cached
+
+    _clear_policy_index_cache(directory)
+    index, metadata = build_faiss_index(policies_df)
+    if index is not None and metadata:
+        _save_cached_policy_index(
+            index, metadata, fingerprint, index_path, metadata_path, directory
+        )
+    return index, metadata
 
 
 def _lexical_policy_search(
@@ -234,10 +353,11 @@ def semantic_search_policies(
     if policies_df is None:
         policies_df = db.load_all_policies()
     if policies_df.empty:
+        _clear_policy_index_cache(_policy_cache_directory())
         return "אין עדיין מסמכי מדיניות או נהלים שהועלו למערכת.", []
 
     try:
-        index, metadata = build_faiss_index(policies_df)
+        index, metadata = _get_policy_faiss_index(policies_df)
         if index is None or not metadata:
             return "לא נמצאו מקטעי טקסט במסמכי המדיניות.", []
         query_vector = np.asarray(

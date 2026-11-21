@@ -18,7 +18,14 @@ def init_db():
     
     c.execute('''CREATE TABLE IF NOT EXISTS policies 
                  (id INTEGER PRIMARY KEY AUTOINCREMENT, 
-                  title TEXT, content TEXT, uploaded_date TEXT)''')
+                  title TEXT, content TEXT, uploaded_date TEXT,
+                  updated_date TEXT)''')
+
+    policy_columns = {
+        column[1] for column in c.execute("PRAGMA table_info(policies)").fetchall()
+    }
+    if "updated_date" not in policy_columns:
+        c.execute("ALTER TABLE policies ADD COLUMN updated_date TEXT")
     
     try:
         c.execute("ALTER TABLE reports ADD COLUMN department TEXT DEFAULT 'כללי'")
@@ -63,12 +70,32 @@ def save_policy_to_db(title, content):
     conn.commit()
     conn.close()
 
+def update_policy_in_db(policy_id, title, content):
+    """Update an existing policy and its last-updated timestamp."""
+    updated_date = datetime.now().strftime("%d/%m/%Y %H:%M")
+    with sqlite3.connect(DB_NAME) as conn:
+        cursor = conn.execute(
+            """UPDATE policies
+               SET title = ?, content = ?, updated_date = ?
+               WHERE id = ?""",
+            (title, content, updated_date, policy_id),
+        )
+        return cursor.rowcount > 0
+
+def delete_policy_from_db(policy_id):
+    """Delete a policy by its database ID."""
+    with sqlite3.connect(DB_NAME) as conn:
+        cursor = conn.execute("DELETE FROM policies WHERE id = ?", (policy_id,))
+        return cursor.rowcount > 0
+
 def load_all_policies():
     conn = sqlite3.connect(DB_NAME)
     try:
         df = pd.read_sql_query("SELECT * FROM policies", conn)
     except Exception:
-        df = pd.DataFrame(columns=['id', 'title', 'content', 'uploaded_date'])
+        df = pd.DataFrame(
+            columns=['id', 'title', 'content', 'uploaded_date', 'updated_date']
+        )
     conn.close()
     return df
 
@@ -117,6 +144,15 @@ def load_all_action_plans():
         return pd.read_sql_query(
             "SELECT * FROM action_plans ORDER BY due_date, id DESC", conn
         )
+
+def update_action_plan_status(plan_id, new_status):
+    """מעדכן סטטוס תוכנית פעולה ומציין אם נמצאה רשומה לעדכון."""
+    with sqlite3.connect(DB_NAME) as conn:
+        cursor = conn.execute(
+            "UPDATE action_plans SET status = ? WHERE id = ?",
+            (new_status, plan_id),
+        )
+        return cursor.rowcount > 0
 
 def load_department_feedback(department, open_only=True, include_names=False):
     """Load department feedback, optionally including names for internal redaction."""

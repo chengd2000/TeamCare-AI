@@ -19,8 +19,9 @@
 - **📊 Executive Dashboard (HR View):**
   - Real-time metrics and KPI tracking.
   - Critical issues triage and status tracking (New, In Progress, Closed) with full audit trails (Audit Trail).
+  - Action plan follow-up with open and overdue metrics, status updates (Open, In Progress, Completed), and access-log auditing.
   - Advanced filtering and search capabilities (including department filtering).
-- **📚 Semantic RAG Company Policies Management:** Allows HR managers to upload, store, and manage official company policies, handbooks, and guidelines directly within the system's vector-indexed knowledge base.
+- **📚 Semantic RAG Company Policies Management:** HR managers can upload, edit, and delete company policies; changes are audited, and policy records remain in SQLite.
 - **💬 AI Chat Assistant (LangGraph ReAct):** A conversational Gemini agent can plan and chain database, Pandas analytics, policy RAG, and operational tools across a session. Streamlit shows tool activity without exposing model chain-of-thought.
 - **🧰 Restricted Agent Tools:** Read-only parameterized SQL, approved Pandas aggregates, FAISS policy search and anonymized department-feedback summaries, interactive in-chat Plotly comparisons, dated action plans, and explicitly requested Telegram alerts. Metrics not collected by the application (such as overtime and sick days) are reported as unavailable rather than estimated.
 - **📈 Visual Analytics & PDF Reports:** Generates visual Plotly charts and exports fully formatted executive PDF reports with native Hebrew text support and RTL layout consistency.
@@ -100,11 +101,11 @@ flowchart TD
 
     subgraph PolicyRAG["Policy semantic RAG · ai_engine.py"]
         direction LR
-        PolicyUpload["HR uploads<br/>policy"]
+        PolicyUpload["HR manages policies<br/>Upload · Edit · Delete"]
         PolicyDB[("SQLite<br/>policies")]
         LoadChunks["Load policies<br/>Split into chunks"]
         EmbedDocs["Gemini Embeddings<br/>gemini-embedding-2"]
-        PolicyIndex[("FAISS index<br/>Built per search")]
+        PolicyIndex[("FAISS index<br/>Persisted cache · rebuilt on change")]
         PolicyQuestion["Policy search<br/>query"]
         EmbedQuery["Embed query"]
         Results["Relevant excerpts<br/>and source titles"]
@@ -195,7 +196,7 @@ flowchart TD
     class SQLite,PolicyFAISS,FeedbackFAISS,PlotlyFigure,SessionState,TelegramAPI store;
 ```
 
-The policy FAISS index is assembled from the current SQLite policy records when a semantic search is performed; it is not a separately persisted vector database. Agent SQL is read-only, while action plans are saved through the dedicated application database helper. The feedback investigation tool (`investigate_department_root_cause`) limits retrieval to open reports in the requested department. For readability, tool labels in diagram 3 are abbreviated: data tools are `run_sql_query`, `run_pandas_analysis`, and `detect_organizational_anomalies`; retrieval tools are `search_company_policies_rag` and `investigate_department_root_cause`; actions are `generate_comparison_chart`, `log_action_plan`, and `send_telegram_alert`.
+Policy records are stored in SQLite's `policies` table with `uploaded_date` (the original upload time) and nullable `updated_date` (set when edited). `init_db()` safely adds `updated_date` to existing databases. Semantic policy search persists a FAISS index and its chunk metadata in a `.policy_index` directory next to the active SQLite database. A content fingerprint is checked against the current policy records before reuse; edits and deletions trigger a rebuild, and an empty policy collection clears the cache. If embeddings are unavailable, policy search falls back to lexical matching. Action plans are stored in SQLite's `action_plans` table and can be tracked as open, in progress, or completed; the HR dashboard highlights active plans past their ISO `YYYY-MM-DD` due date and logs status changes. Agent SQL is read-only, while action plans are saved through the dedicated application database helper. The feedback investigation tool (`investigate_department_root_cause`) limits retrieval to open reports in the requested department. For readability, tool labels in diagram 3 are abbreviated: data tools are `run_sql_query`, `run_pandas_analysis`, and `detect_organizational_anomalies`; retrieval tools are `search_company_policies_rag` and `investigate_department_root_cause`; actions are `generate_comparison_chart`, `log_action_plan`, and `send_telegram_alert`.
 
 ---
 
