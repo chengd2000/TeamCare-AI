@@ -22,7 +22,7 @@
   - Action plan follow-up with open and overdue metrics, a status filter (Open, In Progress, Completed), status updates, and access-log auditing.
   - Advanced filtering and search capabilities (including department filtering).
 - **📚 Semantic RAG Company Policies Management:** HR managers can upload, edit, and delete company policies; changes are audited, and policy records remain in SQLite.
-- **💬 AI Chat Assistant (LangGraph ReAct):** A conversational Gemini agent can plan and chain database, Pandas analytics, policy RAG, and operational tools across a session. Streamlit shows tool activity without exposing model chain-of-thought.
+- **💬 AI Chat Assistant (LangGraph ReAct):** Ask questions by typing or recording speech, which Gemini transcribes into an editable question. A conversational Gemini agent can plan and chain database, Pandas analytics, policy RAG, and operational tools across a session. Streamlit shows tool activity without exposing model chain-of-thought.
 - **🧰 Restricted Agent Tools:** Read-only parameterized SQL, approved Pandas aggregates, FAISS policy search and anonymized department-feedback summaries, interactive in-chat Plotly comparisons, dated action plans, and explicitly requested Telegram alerts. Metrics not collected by the application (such as overtime and sick days) are reported as unavailable rather than estimated.
 - **📈 Visual Analytics & PDF Reports:** Generates visual Plotly charts and exports fully formatted executive PDF reports with native Hebrew text support and RTL layout consistency.
 - **🔒 Security & Auditing:** Secure access control with encrypted admin credentials, temporary cooldown after three consecutive failed admin logins, and comprehensive access logs.

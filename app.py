@@ -1,3 +1,4 @@
+import hashlib
 import streamlit as st
 import pandas as pd
 import os
@@ -538,6 +539,10 @@ elif mode == "🔐 כניסת מנהל / HR":
                 st.session_state.chat_history = []
                 st.session_state.pop("generated_comparison_chart", None)
                 st.session_state.agent_message_history = ai.create_chat_history()
+                st.session_state.pop("chat_audio_input", None)
+                st.session_state.pop("processed_chat_audio_digest", None)
+                st.session_state.pop("chat_prompt", None)
+                st.session_state.pop("chat_audio_notice", None)
                 st.rerun()
 
             last_assistant_index = next(
@@ -567,9 +572,44 @@ elif mode == "🔐 כניסת מנהל / HR":
                             key=f"chat-chart-{message_index}",
                         )
 
+            audio_file = st.audio_input(
+                "הקליטו שאלה בקול", key="chat_audio_input"
+            )
+            if audio_file is not None:
+                audio_bytes = audio_file.getvalue()
+                audio_digest = hashlib.sha256(audio_bytes).hexdigest()
+                if audio_digest != st.session_state.get(
+                    "processed_chat_audio_digest"
+                ):
+                    st.session_state["processed_chat_audio_digest"] = audio_digest
+                    with st.spinner("מתמלל את השאלה..."):
+                        transcript = ai.transcribe_audio(
+                            audio_bytes, mime_type=audio_file.type or "audio/wav"
+                        )
+                    if transcript:
+                        st.session_state["chat_prompt"] = transcript
+                        st.session_state["chat_audio_notice"] = (
+                            "success",
+                            "התמלול מוכן. אפשר לערוך אותו ולשלוח את השאלה.",
+                        )
+                    else:
+                        st.session_state["chat_audio_notice"] = (
+                            "warning",
+                            "לא הצלחנו להפיק תמלול מההקלטה. אפשר לנסות שוב או להקליד את השאלה.",
+                        )
+
+            audio_notice = st.session_state.pop("chat_audio_notice", None)
+            if audio_notice:
+                notice_type, notice_text = audio_notice
+                if notice_type == "success":
+                    st.success(notice_text)
+                else:
+                    st.warning(notice_text)
+
             with st.form(key="chat_form", clear_on_submit=True):
                 prompt = st.text_input(
-                    "שאלו על נתוני הארגון, הנהלים, מגמות או צעדים מומלצים..."
+                    "שאלו על נתוני הארגון, הנהלים, מגמות או צעדים מומלצים...",
+                    key="chat_prompt",
                 )
                 submit_chat = st.form_submit_button("שלח שאלה")
 

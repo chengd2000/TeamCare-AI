@@ -164,6 +164,33 @@ class TestAIEngine:
             result = ai_engine.analyze_report("פנייה לדוגמה")
             assert result is None
 
+    def test_transcribe_audio_success(self):
+        response = AIMessage(content="  שלום   world\n ")
+        with patch("ai_engine._create_chat_model") as mock_create_model:
+            mock_create_model.return_value.invoke.return_value = response
+
+            result = ai_engine.transcribe_audio(b"sample audio", "audio/webm")
+
+        assert result == "שלום world"
+        mock_create_model.return_value.invoke.assert_called_once()
+        message = mock_create_model.return_value.invoke.call_args.args[0][0]
+        assert message.content[1]["type"] == "audio"
+        assert message.content[1]["mime_type"] == "audio/webm"
+
+    @pytest.mark.parametrize("audio_bytes", [None, b""])
+    def test_transcribe_audio_empty_input(self, audio_bytes):
+        with patch("ai_engine._create_chat_model") as mock_create_model:
+            assert ai_engine.transcribe_audio(audio_bytes) == ""
+
+        mock_create_model.assert_not_called()
+
+    def test_transcribe_audio_handles_api_error(self):
+        with patch(
+            "ai_engine._create_chat_model",
+            side_effect=RuntimeError("Gemini unavailable"),
+        ):
+            assert ai_engine.transcribe_audio(b"sample audio") == ""
+
     def test_retrieve_relevant_policies(self):
         """בדיקת שליפת נהלים מתוך בסיס הידע (Semantic RAG)"""
         policies_data = {

@@ -1,7 +1,9 @@
 """LangGraph ReAct agent, Gemini model access, and policy FAISS retrieval."""
 
+import base64
 import json
 import hashlib
+import logging
 import os
 import re
 import time
@@ -29,6 +31,7 @@ load_dotenv()
 EMBEDDING_MODEL = "gemini-embedding-2"
 GENERATION_MODEL = "gemini-flash-lite-latest"
 MAX_AGENT_MESSAGES = 120
+logger = logging.getLogger(__name__)
 
 _SYSTEM_PROMPT = """אתה עוזר ארגוני של TeamCare AI למנהלות ולמנהלי משאבי אנוש.
 ענה בעברית, במקצועיות ובתמצית. השתמש בכלים המתאימים כדי לאמת נתונים, לשלב מקורות
@@ -73,6 +76,42 @@ def _create_chat_model() -> ChatGoogleGenerativeAI:
         temperature=0,
         max_retries=2,
     )
+
+
+def transcribe_audio(
+    audio_bytes: bytes | None, mime_type: str = "audio/wav"
+) -> str:
+    """Transcribe audio with the configured Gemini model; return empty text on failure."""
+    if not audio_bytes:
+        return ""
+
+    try:
+        response = _create_chat_model().invoke(
+            [
+                HumanMessage(
+                    content=[
+                        {
+                            "type": "text",
+                            "text": (
+                                "תמלל את הדיבור שבהקלטה במדויק. החזר רק את התמלול, "
+                                "בשפת הדיבור המקורית, ללא הסברים או תרגום."
+                            ),
+                        },
+                        {
+                            "type": "audio",
+                            "base64": base64.b64encode(audio_bytes).decode("ascii"),
+                            "mime_type": mime_type,
+                        },
+                    ]
+                )
+            ]
+        )
+        if response is None:
+            return ""
+        return re.sub(r"\s+", " ", get_safe_response_text(response)).strip()
+    except Exception:
+        logger.exception("Gemini audio transcription failed")
+        return ""
 
 
 def _create_embeddings(task_type: str = "RETRIEVAL_DOCUMENT") -> GoogleGenerativeAIEmbeddings:
