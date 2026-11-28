@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>TeamCare AI — ארכיטקטורה וזרימת אירועים</title>
+<style>
+  :root {
+    --bg: #f8fafc;
+    --surface: #ffffff;
+    --surface-subtle: #f1f5f9;
+    --border: #cbd5e1;
+    --border-strong: #94a3b8;
+    --text: #0f172a;
+    --text-muted: #475569;
+    --primary: #2563eb;
+    --primary-bg: #eff6ff;
+    --primary-border: #93c5fd;
+    --emp: #059669;
+    --emp-bg: #ecfdf5;
+    --emp-border: #6ee7b7;
+    --hr: #7c3aed;
+    --hr-bg: #f5f3ff;
+    --hr-border: #c4b5fd;
+    --sec: #d97706;
+    --sec-bg: #fffbeb;
+    --sec-border: #fcd34d;
+    --qa: #0284c7;
+    --qa-bg: #f0f9ff;
+    --qa-border: #7dd3fc;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.55;
+  }
+
+  .container {
+    max-width: 1220px;
+    margin: 0 auto;
+    padding: 24px 20px 40px;
+  }
+
+  header {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 20px 24px;
+    margin-bottom: 18px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .title-block h1 {
+    margin: 0 0 4px;
+    font-size: 1.45rem;
+    font-weight: 700;
+    color: var(--text);
+  }
+  .title-block p {
+    margin: 0;
+    font-size: 0.92rem;
+    color: var(--text-muted);
+  }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .filter-btn {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    padding: 8px 14px;
+    border-radius: 999px;
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.18s ease;
+  }
+  .filter-btn:hover {
+    border-color: var(--primary);
+    background: var(--primary-bg);
+  }
+  .filter-btn.active {
+    background: var(--primary);
+    color: #fff;
+    border-color: var(--primary);
+  }
+  .filter-btn[data-flow="employee"].active {
+    background: var(--emp);
+    border-color: var(--emp);
+  }
+  .filter-btn[data-flow="hr"].active {
+    background: var(--hr);
+    border-color: var(--hr);
+  }
+
+  .main-grid {
+    display: grid;
+    grid-template-columns: 1.75fr 1fr;
+    gap: 18px;
+    align-items: start;
+  }
+
+  @media (max-width: 960px) {
+    .main-grid { grid-template-columns: 1fr; }
+  }
+
+  .diagram-board {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 18px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .layer {
+    border: 1px dashed var(--border-strong);
+    border-radius: 12px;
+    padding: 12px 14px;
+    background: var(--surface-subtle);
+  }
+
+  .layer-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--text-muted);
+  }
+  .layer-files {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 2px 8px;
+    border-radius: 6px;
+    font-size: 0.76rem;
+    color: var(--text);
+  }
+
+  .nodes-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+    gap: 10px;
+  }
+
+  .node {
+    background: var(--surface);
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    padding: 11px 12px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    position: relative;
+  }
+  .node:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 14px rgba(15, 23, 42, 0.08);
+  }
+  .node.selected {
+    border-width: 2px;
+    border-color: var(--primary);
+    background: var(--primary-bg);
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+  }
+  .node.dimmed {
+    opacity: 0.35;
+  }
+  .node.highlighted-emp {
+    border-color: var(--emp);
+    background: var(--emp-bg);
+  }
+  .node.highlighted-hr {
+    border-color: var(--hr);
+    background: var(--hr-bg);
+  }
+
+  .node-tag {
+    display: inline-block;
+    font-size: 0.7rem;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 999px;
+    margin-bottom: 5px;
+  }
+  .tag-emp { background: var(--emp-bg); color: var(--emp); border: 1px solid var(--emp-border); }
+  .tag-hr { background: var(--hr-bg); color: var(--hr); border: 1px solid var(--hr-border); }
+  .tag-sec { background: var(--sec-bg); color: var(--sec); border: 1px solid var(--sec-border); }
+  .tag-qa { background: var(--qa-bg); color: var(--qa); border: 1px solid var(--qa-border); }
+  .tag-core { background: var(--primary-bg); color: var(--primary); border: 1px solid var(--primary-border); }
+
+  .node h3 {
+    margin: 0 0 4px;
+    font-size: 0.93rem;
+    font-weight: 700;
+  }
+  .node p {
+    margin: 0;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+  }
+
+  .flow-connector {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 12px;
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    font-weight: 600;
+  }
+  .pill-arrow {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 3px 10px;
+    border-radius: 999px;
+  }
+
+  .inspector {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 20px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    position: sticky;
+    top: 18px;
+  }
+
+  .inspector-badge {
+    display: inline-block;
+    font-size: 0.75rem;
+    font-weight: 700;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--primary-bg);
+    color: var(--primary);
+    border: 1px solid var(--primary-border);
+    margin-bottom: 8px;
+  }
+
+  .inspector h2 {
+    margin: 0 0 6px;
+    font-size: 1.2rem;
+  }
+  .inspector .files-line {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    background: var(--surface-subtle);
+    padding: 5px 9px;
+    border-radius: 8px;
+    margin-bottom: 14px;
+    display: inline-block;
+  }
+
+  .section-box {
+    margin-bottom: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }
+  .section-box h4 {
+    margin: 0 0 6px;
+    font-size: 0.88rem;
+    color: var(--primary);
+  }
+  .section-box p, .section-box li {
+    margin: 0;
+    font-size: 0.88rem;
+    color: var(--text);
+  }
+  .section-box ul {
+    margin: 0;
+    padding-right: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .quote-box {
+    background: var(--primary-bg);
+    border-right: 4px solid var(--primary);
+    padding: 10px 12px;
+    border-radius: 8px;
+    font-size: 0.87rem;
+    color: var(--text);
+  }
+
+  .flow-banner {
+    margin-top: 14px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 0.83rem;
+  }
+  .flow-banner strong { display: block; margin-bottom: 4px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div class="title-block">
+      <h1>TeamCare AI — מפת ארכיטקטורה וזרימת אירועים</h1>
+      <p>לחצי על כל רכיב כדי לראות איך הוא ממומש בקוד ואיך להסביר אותו בראיון, או סנני לפי מסלול פעולה.</p>
+    </div>
+    <div class="controls">
+      <button class="filter-btn active" data-flow="all">כל המערכת</button>
+      <button class="filter-btn" data-flow="employee">מסלול עובד (שליחת פנייה)</button>
+      <button class="filter-btn" data-flow="hr">מסלול HR וסוכן ReAct</button>
+    </div>
+  </header>
+
+  <div class="main-grid">
+    <div class="diagram-board">
+      <!-- Layer 1: UI -->
+      <div class="layer">
+        <div class="layer-header">
+          <span>1. שכבת ממשק משתמש והצגה (UI &amp; Presentation)</span>
+          <span class="layer-files">app.py • style_utils.py • pdf_utils.py</span>
+        </div>
+        <div class="nodes-row">
+          <div class="node" data-id="emp_ui" data-flows="employee">
+            <span class="node-tag tag-emp">מסלול עובד</span>
+            <h3>טופס פניית עובד</h3>
+            <p>הגשת דיווח/משוב + צירוף קובץ ובדיקות קלט ראשוניות.</p>
+          </div>
+          <div class="node" data-id="hr_ui" data-flows="hr">
+            <span class="node-tag tag-hr">מסלול HR</span>
+            <h3>ממשק ניהול, דשבורד ו-PDF</h3>
+            <p>כניסת מנהל מאובטחת, גרפים, ניהול נהלים וייצוא דוחות RTL.</p>
+          </div>
+          <div class="node" data-id="voice_ui" data-flows="hr">
+            <span class="node-tag tag-hr">Human-in-the-Loop</span>
+            <h3>קלט קולי ותמלול מאושר</h3>
+            <p>Hash (SHA-256) למניעת תמלול כפול + עריכה ואישור לפני שליחה.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="flow-connector">
+        <span class="pill-arrow">↓ ולידציית קלט והעברה למנוע AI / לסוכן</span>
+      </div>
+
+      <!-- Layer 2: AI & RAG -->
+      <div class="layer">
+        <div class="layer-header">
+          <span>2. שכבת מנוע AI, סוכן ו-RAG</span>
+          <span class="layer-files">ai_engine.py</span>
+        </div>
+        <div class="nodes-row">
+          <div class="node" data-id="analyze" data-flows="employee">
+            <span class="node-tag tag-emp">Structured Output</span>
+            <h3>ניתוח פנייה וולידציה</h3>
+            <p>Gemini + סכמת Pydantic + validate_ai_response + Retry.</p>
+          </div>
+          <div class="node selected" data-id="agent" data-flows="hr">
+            <span class="node-tag tag-hr">LangGraph</span>
+            <h3>סוכן ReAct לניהול וחקירה</h3>
+            <p>מפרק שאלה, בוחר כלים מ-tools.py ומנסח תשובה מבוססת נתונים.</p>
+          </div>
+          <div class="node" data-id="rag" data-flows="hr">
+            <span class="node-tag tag-core">Semantic RAG</span>
+            <h3>חיפוש נהלים (FAISS + Cache)</h3>
+            <p>Embeddings + Fingerprint לעדכון קאש + Fallback לקסיקלי.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="flow-connector">
+        <span class="pill-arrow">↓ הפעלת כלים מבוקרים ואכיפת הרשאות</span>
+      </div>
+
+      <!-- Layer 3: Tools -->
+      <div class="layer">
+        <div class="layer-header">
+          <span>3. שכבת כלים מוגבלים וחסמי אבטחה (Tools Layer)</span>
+          <span class="layer-files">tools.py</span>
+        </div>
+        <div class="nodes-row">
+          <div class="node" data-id="sql_tool" data-flows="hr">
+            <span class="node-tag tag-sec">Read-Only + Authorizer</span>
+            <h3>run_sql_query</h3>
+            <p>חיבור mode=ro בלבד + חסימת עמודות רגישות ברמת SQLite.</p>
+          </div>
+          <div class="node" data-id="dept_tool" data-flows="hr">
+            <span class="node-tag tag-sec">PII Redaction</span>
+            <h3>investigate_department_root_cause</h3>
+            <p>הסרת פרטים מזהים ממשובים פתוחים וניתוח דמיון סמנטי.</p>
+          </div>
+          <div class="node" data-id="plan_tg" data-flows="employee hr">
+            <span class="node-tag tag-sec">אכיפת חוקים בקוד</span>
+            <h3>תוכניות פעולה והתראות Telegram</h3>
+            <p>תאריך YYYY-MM-DD ב-log_action_plan והתראה רק בדחיפות ≥ 8.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="flow-connector">
+        <span class="pill-arrow">↓ התמדה, ולידציות וכיסוי בדיקות</span>
+      </div>
+
+      <!-- Layer 4: Data & QA -->
+      <div class="layer">
+        <div class="layer-header">
+          <span>4. שכבת נתונים, הרשאות ובדיקות אוטומטיות</span>
+          <span class="layer-files">database.py • utils.py • test_teamcare_app.py</span>
+        </div>
+        <div class="nodes-row">
+          <div class="node" data-id="db" data-flows="employee hr">
+            <span class="node-tag tag-core">SQLite</span>
+            <h3>מסד נתונים ולוגים</h3>
+            <p>טבלאות reports, policies, action_plans ו-access_logs.</p>
+          </div>
+          <div class="node" data-id="security_utils" data-flows="employee hr">
+            <span class="node-tag tag-sec">ולידציות והרשאות</span>
+            <h3>בקרת גישה וולידציית קלט</h3>
+            <p>נעילת קוד מנהל (3 ניסיונות), בדיקת מזהה עובד וגודל קובץ.</p>
+          </div>
+          <div class="node" data-id="pytest" data-flows="employee hr">
+            <span class="node-tag tag-qa">QA מבודד</span>
+            <h3>מערך בדיקות Pytest</h3>
+            <p>tmp_path, monkeypatch ו-Mocks לבדיקת חסמים, קאש ו-Fallback.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Inspector Panel -->
+    <aside class="inspector" id="inspector">
+      <span class="inspector-badge" id="ins-badge">רכיב נבחר</span>
+      <h2 id="ins-title">סוכן ReAct לניהול וחקירה</h2>
+      <div class="files-line" id="ins-files">ai_engine.py + tools.py</div>
+
+      <div class="section-box">
+        <h4>מה קורה כאן בקוד?</h4>
+        <ul id="ins-bullets"></ul>
+      </div>
+
+      <div class="section-box">
+        <h4>איך להסביר את זה בראיון?</h4>
+        <div class="quote-box" id="ins-quote"></div>
+      </div>
+
+      <div class="flow-banner" id="flow-summary">
+        <strong>שרשרת האירועים הפעילה: כל המערכת</strong>
+        <span>לחיצה על כפתורי הסינון למעלה מדגישה את המסלול המלא מקצה לקצה.</span>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script>
+const nodeData = {
+  emp_ui: {
+    badge: "שכבת ממשק — מסלול עובד",
+    title: "טופס פניית עובד",
+    files: "app.py • utils.py",
+    bullets: [
+      "קולט מספר עובד, מחלקה, תוכן הפנייה וקובץ מצורף אופציונלי.",
+      "מפעיל בדיקות קלט מוקדמות (תקינות מזהה עובד וגודל קובץ עד 5MB) לפני פנייה למודל."
+    ],
+    quote: "בצד העובד, הממשק קולט את הפנייה ומבצע ולידציות קלט בסיסיות עוד לפני שמופעלת קריאת AI."
+  },
+  hr_ui: {
+    badge: "שכבת ממשק — מסלול HR",
+    title: "ממשק ניהול, דשבורד וייצוא PDF",
+    files: "app.py • style_utils.py • pdf_utils.py",
+    bullets: [
+      "מוגן בקוד מנהל עם נעילה זמנית אחרי 3 ניסיונות כושלים ורישום כניסות ב-access_logs.",
+      "מאפשר ניהול סטטוסים, צפייה במגמות, עדכון נהלי חברה וייצוא דוחות מותאמים לעברית/RTL."
+    ],
+    quote: "ממשק הניהול מופרד למודולים של תצוגה, עיצוב וייצוא דוחות, וכולל בקרת גישה ורישום כניסות."
+  },
+  voice_ui: {
+    badge: "שכבת ממשק — Human-in-the-Loop",
+    title: "קלט קולי ותמלול מאושר",
+    files: "app.py • ai_engine.py",
+    bullets: [
+      "מחשב Hash (SHA-256) לקובץ האודיו ושומר ב-session_state כדי למנוע תמלול כפול ב-Rerun של Streamlit.",
+      "מציג את התמלול לעריכה ואישור של המנהל לפני שהסוכן מריץ כלים."
+    ],
+    quote: "כדי למנוע תמלול חוזר בכל Rerun של Streamlit השתמשתי ב-Hash ב-session_state, והוספתי אישור ידני לפני שליחה לסוכן."
+  },
+  analyze: {
+    badge: "שכבת AI — ניתוח פנייה",
+    title: "ניתוח פנייה וולידציה קשיחה",
+    files: "ai_engine.py",
+    bullets: [
+      "מגדיר סכמת Pydantic (ReportAnalysis) לסיווג, דחיפות (1–10), סנטימנט (1–5), סיכום והמלצה.",
+      "בודק את הפלט ב-validate_ai_response, מריץ Retry בכשל, ומחזיר None אם לא תקין כדי שלא יישמר מידע שגוי."
+    ],
+    quote: "לא סמכתי רק על Prompt—בניתי סכמה ובדיקת ולידציה בקוד על טיפוסים וטווחים, עם Retry ואי-שמירה במקרה של כשל."
+  },
+  agent: {
+    badge: "שכבת AI — ליבת העוזר",
+    title: "סוכן ReAct לניהול וחקירה",
+    files: "ai_engine.py • tools.py",
+    bullets: [
+      "מבוסס LangGraph: מקבל שאלת מנהל, בוחר דינמית אילו כלים להפעיל ומחבר תשובה מבוססת נתונים.",
+      "מונחה להסתמך על תוצאות הכלים והנהלים, להבדיל בין עובדה למסקנה ולציין כשאין נתונים."
+    ],
+    quote: "במקום תשובה כללית של מודל, סוכן ReAct ב-LangGraph בוחר ומפעיל כלים מוגדרים מתוך tools.py לפי הצורך."
+  },
+  rag: {
+    badge: "שכבת AI — Semantic RAG",
+    title: "חיפוש סמנטי בנהלים עם Fingerprint Cache",
+    files: "ai_engine.py • database.py",
+    bullets: [
+      "מפרק נהלים למקטעים, ממיר לוקטורים (gemini-embedding-2) ושומר באינדקס FAISS.",
+      "מחשב Fingerprint לתוכן הנהלים: שינוי או מחיקה מעדכנים או מנקים את הקאש; בכשל יש Fallback לקסיקלי."
+    ],
+    quote: "ה-RAG שומר אינדקס FAISS בקאש לפי Fingerprint של הנהלים, כך שכל עדכון מרענן את האינדקס אוטומטית, ויש גם Fallback לקסיקלי."
+  },
+  sql_tool: {
+    badge: "שכבת כלים — הגנת מידע",
+    title: "run_sql_query (קריאה בלבד + Authorizer)",
+    files: "tools.py",
+    bullets: [
+      "פותח חיבור SQLite במצב קריאה בלבד (mode=ro) ומאפשר שאילתות SELECT בלבד.",
+      "מפעיל authorizer ברמת SQLite שחוסם גישה לעמודות רגישות בטבלת reports."
+    ],
+    quote: "כלי ה-SQL של הסוכן רץ בחיבור קריאה בלבד ועם authorizer שחוסם עמודות רגישות של עובדים."
+  },
+  dept_tool: {
+    badge: "שכבת כלים — פרטיות",
+    title: "investigate_department_root_cause",
+    files: "tools.py",
+    bullets: [
+      "שולף משובים פתוחים של מחלקה מבוקשת בלבד.",
+      "מבצע Redaction להסרת פרטים מזהים לפני עיבוד סמנטי ומסנן לפי סף דמיון."
+    ],
+    quote: "בחקירת מגמות מחלקתיות הפעלתי Redaction להסרת מזהים אישיים לפני שהטקסט עובר לניתוח."
+  },
+  plan_tg: {
+    badge: "שכבת כלים — אכיפת חוקים",
+    title: "תוכניות פעולה והתראות Telegram",
+    files: "tools.py",
+    bullets: [
+      "log_action_plan מאמת פורמט תאריך ISO (YYYY-MM-DD) לפני שמירה למסד הנתונים.",
+      "send_telegram_alert אוכף בקוד שליחת התראה רק כאשר רמת הדחיפות היא 8 ומעלה."
+    ],
+    quote: "חסמים עסקיים כמו תקינות תאריך וסף דחיפות להתראה נאכפים בתוך הכלים עצמם, לא רק בהנחיה למודל."
+  },
+  db: {
+    badge: "שכבת נתונים",
+    title: "מסד נתונים SQLite ולוגים",
+    files: "database.py",
+    bullets: [
+      "מרכז את טבלאות הפניות (reports), נהלי החברה (policies), תוכניות הפעולה (action_plans) ולוג כניסות (access_logs).",
+      "משמש מקור אמת משותף הן לממשק והדשבורד והן לכלים של הסוכן."
+    ],
+    quote: "כל המידע התפעולי, הנהלים והלוגים נשמרים בצורה מסודרת ב-SQLite ומשמשים גם לדשבורד וגם לכלי הסוכן."
+  },
+  security_utils: {
+    badge: "שכבת הגנות וולידציה",
+    title: "בקרת גישה וולידציות קלט",
+    files: "app.py • utils.py • database.py",
+    bullets: [
+      "הגנת אזור הניהול עם קוד גישה, נעילה ל-60 שניות אחרי 3 שגיאות ורישום לוגים.",
+      "ולידציות קלט וקבצים ב-utils.py שמונעות קלט חריג או קבצים כבדים מדי."
+    ],
+    quote: "שילבתי הגנות בכניסה לממשק הניהול יחד עם ולידציות קלט וקבצים עוד לפני שמגיעים לשכבת ה-AI."
+  },
+  pytest: {
+    badge: "שכבת איכות ובדיקות",
+    title: "מערך בדיקות Pytest מבודד",
+    files: "test_teamcare_app.py",
+    bullets: [
+      "בודק ולידציות פלט, חסימות SQL, רענון קאש לפי Fingerprint ו-Fallback לקסיקלי.",
+      "משתמש ב-tmp_path, monkeypatch ו-Mocks/Fakes כדי להבטיח בידוד מלא בלי לגעת ב-DB האמיתי."
+    ],
+    quote: "כתבתי בדיקות ב-pytest עם tmp_path ו-monkeypatch כדי לוודא שההגנות והוולידציות עובדות בבידוד מלא."
+  }
+};
+
+const flowDescriptions = {
+  all: {
+    title: "שרשרת האירועים הפעילה: כל המערכת",
+    text: "הארכיטקטורה מפרידה בין UI, מנוע AI/RAG, כלים מוגבלים, SQLite וטסטים."
+  },
+  employee: {
+    title: "שרשרת א׳: שליחת פנייה של עובד",
+    text: "טופס עובד ← ולידציית קלט ← ניתוח Gemini + בדיקת סכמה/טווחים + Retry ← שמירה ב-SQLite (+ התראת Telegram בדחיפות ≥ 8)."
+  },
+  hr: {
+    title: "שרשרת ב׳: שאילתת מנהל וסוכן ReAct",
+    text: "כניסת מנהל / קלט קולי עם Hash ואישור ← סוכן LangGraph ReAct ← כלים מוגנים (SQL קריאה בלבד, Redaction, RAG עם Fingerprint, תוכנית פעולה) ← תשובה ודוח."
+  }
+};
+
+function selectNode(id) {
+  const data = nodeData[id];
+  if (!data) return;
+  document.querySelectorAll(".node").forEach(n => n.classList.remove("selected"));
+  const el = document.querySelector(`.node[data-id="${id}"]`);
+  if (el) el.classList.add("selected");
+
+  document.getElementById("ins-badge").textContent = data.badge;
+  document.getElementById("ins-title").textContent = data.title;
+  document.getElementById("ins-files").textContent = data.files;
+
+  const ul = document.getElementById("ins-bullets");
+  ul.innerHTML = "";
+  data.bullets.forEach(item => {
+    const li = document.createElement("li");
+    li.textContent = item;
+    ul.appendChild(li);
+  });
+
+  document.getElementById("ins-quote").textContent = `"${data.quote}"`;
+}
+
+function setFlow(flow) {
+  document.querySelectorAll(".filter-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.flow === flow);
+  });
+
+  document.querySelectorAll(".node").forEach(node => {
+    node.classList.remove("dimmed", "highlighted-emp", "highlighted-hr");
+    const flows = node.dataset.flows.split(" ");
+    if (flow === "all") return;
+    if (flows.includes(flow)) {
+      node.classList.add(flow === "employee" ? "highlighted-emp" : "highlighted-hr");
+    } else {
+      node.classList.add("dimmed");
+    }
+  });
+
+  const info = flowDescriptions[flow];
+  const banner = document.getElementById("flow-summary");
+  banner.innerHTML = `<strong>${info.title}</strong><span>${info.text}</span>`;
+}
+
+document.querySelectorAll(".node").forEach(node => {
+  node.addEventListener("click", () => selectNode(node.dataset.id));
+});
+
+document.querySelectorAll(".filter-btn").forEach(btn => {
+  btn.addEventListener("click", () => setFlow(btn.dataset.flow));
+});
+
+selectNode("agent");
+</script>
+</body>
+</html>

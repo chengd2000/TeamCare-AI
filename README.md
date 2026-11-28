@@ -227,3 +227,9 @@ streamlit run app.py
 ## 📄 License
 
 This project is developed as an advanced AI-driven portfolio project.
+
+---
+
+## Notes
+
+- **Interactive System Architecture:** Open [`teamcare_ai_architecture.html`](./teamcare_ai_architecture.html) in any browser to explore an interactive visual map of the system layers, data flows, and component-level design decisions.
