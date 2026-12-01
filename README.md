@@ -45,17 +45,21 @@
 
 ```text
 teamcare-ai/
+├── app.py                  # Main Streamlit application entry point
+├── ai_engine.py            # LangGraph ReAct agent, Gemini analysis, FAISS policy RAG
+├── tools.py                # Typed LangChain tools for SQL, analytics, RAG & operations
+├── style_utils.py          # Custom CSS styling, theme & RTL chat adjustments
+├── pdf_utils.py            # Executive PDF report generator with Hebrew support
+├── database.py             # Database initialization and data management
+├── charts_utils.py         # Visual analytics and Plotly chart rendering
+├── utils.py                # Helper utilities, file handling & Telegram alerts
 │
-├── app.py              # Main Streamlit application entry point
-├── ai_engine.py        # LangGraph ReAct agent, Gemini analysis, FAISS policy RAG
-├── tools.py            # Typed LangChain tools for SQL, analytics, RAG & operations
-├── style_utils.py      # Custom CSS styling, theme & RTL chat adjustments
-├── pdf_utils.py        # Executive PDF report generator with Hebrew support
-├── database.py         # Database initialization and data management
-├── charts_utils.py     # Visual analytics and Plotly chart rendering
-├── utils.py            # Helper utilities, file handling & Telegram alerts
-├── requirements.txt    # Project dependencies
-└── .env.example        # Environment variables template
+├── evals/                  # Offline & live evaluation suite
+│   ├── run_evals.py        # Evaluation runner (offline & live modes)
+│   └── golden_dataset.json # Golden test cases & assertions
+│
+├── requirements.txt        # Project dependencies
+└── .env.example            # Environment variables template
 ```
 
 ## 🔄 System Flow & Architecture
@@ -329,6 +333,11 @@ fixtures synthetic and non-identifying.
   verify that root-cause investigation only returns open feedback for the
   requested department. Assert that metrics absent from the source data, such
   as overtime and sick days, are reported as unavailable rather than estimated.
+  Assertions can also check the agent's final answer for an explicit
+  unavailability statement and reject numeric estimates for those metrics.
+  When more than one tool is appropriate, use `allowed_tools` to accept
+  equivalent permitted routes, and assert that the returned tool data contains
+  no sensitive fields.
 
 After editing the dataset, run `python evals\run_evals.py` to validate the
 complete offline suite.
