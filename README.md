@@ -233,3 +233,102 @@ This project is developed as an advanced AI-driven portfolio project.
 ## Notes
 
 - **Interactive System Architecture:** Open [`teamcare_ai_architecture.html`](./teamcare_ai_architecture.html) in any browser to explore an interactive visual map of the system layers, data flows, and component-level design decisions.
+
+---
+
+## 🧪 Evaluation (Evals)
+
+The independent evaluation suite under `evals/` checks feedback analysis,
+policy retrieval, and LangGraph agent behavior without changing `app.py` or the
+production database schema.
+
+### What's included
+
+- [`evals/golden_dataset.json`](./evals/golden_dataset.json): synthetic,
+  non-identifying examples for feedback classification and validation/retry,
+  policy questions with and without supporting evidence, and agent tool
+  selection, missing-data handling, and department root-cause investigation.
+- [`evals/run_evals.py`](./evals/run_evals.py): command-line runner with
+  deterministic schema, score-range, retrieval, tool-selection, and data
+  availability checks. Optional live runs can also use an LLM judge to score
+  groundedness, relevance, and recommendation quality.
+- `evals/results/`: timestamped JSON and CSV reports from each run. These local
+  generated results are ignored by Git.
+
+Every case that accesses application data uses a temporary SQLite database.
+Policy indexes are stored beside those temporary databases and cleaned up after
+the run. Offline mode uses scripted model outputs and local deterministic
+embeddings; it makes no Gemini, embedding API, or Telegram requests. Telegram
+sending is disabled in agent evaluations, including live mode.
+
+### Running evaluations
+
+Run the complete deterministic suite from the repository root:
+
+```powershell
+python evals\run_evals.py
+```
+
+The runner prints counts by domain and saves timestamped JSON and CSV results
+under `evals/results/`. A non-zero exit code indicates failed or errored cases.
+Run only one domain with `--domain feedback`, `--domain policy`, or
+`--domain agent`; for example:
+
+```powershell
+python evals\run_evals.py --domain agent
+```
+
+For live Gemini feedback analysis and agent turns, set `GEMINI_API_KEY` in the
+environment (or the root `.env`) and use `--live`:
+
+```powershell
+python evals\run_evals.py --live --domain feedback
+```
+
+Live mode makes external Gemini requests and may incur API costs. The
+`fb-retry-*` cases remain scripted so they deterministically exercise the
+validation/retry layer; `fb-valid-*` cases use live analysis and check expected
+score ranges. Policy retrieval itself continues to use the local fixture
+policies and deterministic retrieval setup.
+
+Add `--judge` to score available candidate responses with Gemini for
+groundedness, relevance, and recommendation quality:
+
+```powershell
+python evals\run_evals.py --live --judge --domain feedback
+```
+
+The live runner spaces model calls by 4.5 seconds by default to accommodate the
+Free Tier limit of 15 requests per minute. A `429 RESOURCE_EXHAUSTED` response
+is retried up to three times, honoring Gemini's retry delay when provided. Set
+the interval with `--delay SECONDS` (for example, `--delay 5`); `--delay 0`
+disables spacing and is not recommended for Free Tier use. You can combine
+`--domain` with either live option to keep a run focused. For another output
+location, pass `--output-dir PATH`.
+
+### Adding or updating cases
+
+Add a case with a unique `id` to the `cases` array in
+[`evals/golden_dataset.json`](./evals/golden_dataset.json). Keep all inputs and
+fixtures synthetic and non-identifying.
+
+- **Feedback (`domain: "feedback"`):** provide `input`, `scripted_outputs`, and
+  `expected`. Use intentionally malformed or out-of-range outputs followed by
+  a valid output to test recovery; use three invalid outputs to test retry
+  exhaustion. The analyzer allows up to three attempts. For live-capable
+  `fb-valid-*` cases, use `urgency_range` and `sentiment_range` instead of exact
+  score values because model assessments can vary.
+- **Policy (`domain: "policy"`):** add any policy fixture under the top-level
+  `policies` array, then reference it by ID. Set `retrieval` to `semantic`,
+  `lexical_fallback`, or `empty_corpus`, and specify expected source titles,
+  answerability, and evidence terms. Include unanswerable questions to verify
+  abstention when the corpus has no supporting policy.
+- **Agent (`domain: "agent"`):** provide the request, `expected_tool`, valid
+  `tool_args`, synthetic fixture reports or policies, and `assertions` for the
+  structured tool result. Use open and closed reports across departments to
+  verify that root-cause investigation only returns open feedback for the
+  requested department. Assert that metrics absent from the source data, such
+  as overtime and sick days, are reported as unavailable rather than estimated.
+
+After editing the dataset, run `python evals\run_evals.py` to validate the
+complete offline suite.

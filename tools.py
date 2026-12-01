@@ -110,11 +110,26 @@ def run_sql_query(query: str, parameters: list[str | int | float | None] | None 
     Use this for precise questions about stored counts, statuses, dates, and
     aggregates that are not covered by the analytics tool. Use ``?`` placeholders
     and pass their values in ``parameters``; never interpolate user input into SQL.
+    The ``reports`` table columns are ``id``, ``date``, ``name``, ``personal_id``,
+    ``category``, ``urgency``, ``confidence``, ``summary``, ``action_item``,
+    ``original_text``, ``status``, ``sentiment``, ``history``, ``file_path``,
+    and ``department``. Its statuses are Hebrew values: ``חדש`` (new),
+    ``בטיפול`` (in progress), and ``סגור`` (closed). The ``date`` column is
+    stored as ``DD/MM/YYYY HH:MM`` text. There is no stored ``month`` column:
+    for monthly grouping, use ``run_pandas_analysis(group_by="month")``, which
+    derives month from ``date``. Do not query ``month`` as a SQL column.
+    The ``policies`` table contains ``id``, ``title``, ``content``,
+    ``uploaded_date``, and ``updated_date``. The ``action_plans`` table contains
+    ``id``, ``department``, ``summary``, ``action_item``, ``due_date``,
+    ``created_at``, and ``status``; its status values are ``פתוחה``, ``בטיפול``,
+    and ``הושלמה``.
     To inspect the schema, query ``sqlite_master`` (for example
     ``SELECT name, sql FROM sqlite_master WHERE type = 'table'``). The tool denies
     writes and access to employee names, identifiers, report summaries,
     recommendations, original feedback text, audit histories, and uploaded-file
-    paths. At most 100 rows are returned.
+    paths. Never use SQL to read feedback summaries or investigate feedback;
+    use ``investigate_department_root_cause`` for open feedback in a department.
+    At most 100 rows are returned.
 
     Args:
         query: A single SELECT or WITH...SELECT statement with optional placeholders.
@@ -190,6 +205,10 @@ def run_pandas_analysis(
 
     Use this for department/category/status comparisons and monthly trends.
     Supported grouping fields are department, category, status, and month.
+    ``month`` is derived from the ``reports.date`` text column (stored as
+    ``DD/MM/YYYY HH:MM``); it is not a physical SQLite column. Report statuses
+    are Hebrew values: ``חדש`` (new), ``בטיפול`` (in progress), and ``סגור``
+    (closed).
     Supported measures are urgency, sentiment, confidence, and report count.
     No Python code is evaluated and employee identifiers or original feedback
     text are not returned.
@@ -374,8 +393,13 @@ def investigate_department_root_cause(
     """Retrieve open feedback matching an anomaly from one department via FAISS.
 
     Only open reports for the named department are searched. Results exclude
-    employee names and identifiers. Use this after identifying a department
-    that needs investigation.
+    employee names and identifiers. Use this when asked to investigate feedback
+    or root causes for a department, including when there may be no matching
+    open reports. This is the only supported tool for reading feedback summaries;
+    do not try to retrieve them with ``run_sql_query``. An empty result means no
+    matching open feedback was found. Do not query for a physical ``month``
+    column; this tool does not require SQL and searches only open feedback for
+    the specified department.
 
     Args:
         department: Exact department name from the reports.

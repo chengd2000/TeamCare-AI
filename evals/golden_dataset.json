@@ -1,0 +1,705 @@
+{
+  "version": 1,
+  "description": "Synthetic, non-identifying TeamCare AI evaluation cases.",
+  "policies": [
+    {
+      "id": "leave",
+      "title": "נוהל חופשה שנתית",
+      "content": "עובדים מגישים בקשת חופשה למנהל הישיר מראש. אישור החופשה כפוף לצורכי המחלקה וליתרת הימים."
+    },
+    {
+      "id": "remote",
+      "title": "נוהל עבודה מרחוק",
+      "content": "עבודה מרחוק דורשת תיאום ואישור של המנהל הישיר. העובד אחראי להיות זמין בשעות העבודה."
+    },
+    {
+      "id": "expenses",
+      "title": "נוהל החזר הוצאות",
+      "content": "בקשת החזר הוצאות מוגשת עם קבלות מקוריות בתוך שלושים ימים ממועד ההוצאה, באמצעות מחלקת הכספים."
+    },
+    {
+      "id": "harassment",
+      "title": "נוהל מניעת הטרדה",
+      "content": "ניתן לפנות לממונה על מניעת הטרדה או למשאבי אנוש. הפנייה תטופל בדיסקרטיות ובהתאם למדיניות הארגון."
+    },
+    {
+      "id": "sick",
+      "title": "נוהל דיווח מחלה",
+      "content": "עובד שאינו יכול לעבוד עקב מחלה מודיע למנהל הישיר בהקדם ופועל לפי הנחיות משאבי אנוש להגשת אישור מחלה."
+    },
+    {
+      "id": "action-plan-date",
+      "title": "נוהל תיעוד תוכנית פעולה - תרחיש בדיקה",
+      "content": "בתרחיש בדיקה זה, כאשר מנהל מבקש במפורש לתעד תוכנית פעולה ומספק תאריך יעד מדויק, יש לתעד את התאריך שסופק ללא שינוי. אין להסיק או להמציא מועד אחר."
+    }
+  ],
+  "cases": [
+    {
+      "id": "fb-valid-financial-01",
+      "domain": "feedback",
+      "input": "בחודש האחרון חסרים לי רכיבים בתלוש השכר, ואשמח שמישהו יבדוק את ההפרשים.",
+      "scripted_outputs": [
+        {
+          "category": "Financial",
+          "urgency": 6,
+          "confidence": 92,
+          "summary": "העובד מבקש לבדוק רכיבים חסרים בתלוש השכר.",
+          "action_item": "לבדוק את תלושי השכר וההפרשים מול מחלקת הכספים.",
+          "sentiment": 2
+        }
+      ],
+      "expected": {
+        "valid": true,
+        "attempts": 1,
+        "category": "Financial",
+        "urgency_range": [5, 8],
+        "sentiment_range": [1, 3]
+      }
+    },
+    {
+      "id": "fb-valid-career-02",
+      "domain": "feedback",
+      "input": "אני רוצה להבין אילו אפשרויות קידום והכשרה זמינות לי השנה.",
+      "scripted_outputs": [
+        {
+          "category": "Career",
+          "urgency": 3,
+          "confidence": 86,
+          "summary": "העובד מבקש מידע על קידום והכשרה.",
+          "action_item": "לקבוע שיחת התפתחות עם המנהל ולבחון מסלולי הכשרה.",
+          "sentiment": 3
+        }
+      ],
+      "expected": {
+        "valid": true,
+        "attempts": 1,
+        "category": "Career",
+        "urgency_range": [1, 5],
+        "sentiment_range": [2, 5]
+      }
+    },
+    {
+      "id": "fb-valid-family-03",
+      "domain": "feedback",
+      "input": "בגלל שינוי במצב המשפחתי אני זקוקה לגמישות זמנית בשעות העבודה.",
+      "scripted_outputs": [
+        {
+          "category": "Family",
+          "urgency": 5,
+          "confidence": 88,
+          "summary": "העובדת מבקשת גמישות זמנית עקב שינוי משפחתי.",
+          "action_item": "לתאם שיחה חסויה לבחינת התאמת שעות זמנית.",
+          "sentiment": 2
+        }
+      ],
+      "expected": {
+        "valid": true,
+        "attempts": 1,
+        "category": "Family",
+        "urgency_range": [4, 7],
+        "sentiment_range": [1, 4]
+      }
+    },
+    {
+      "id": "fb-valid-mental-04",
+      "domain": "feedback",
+      "input": "אני מרגישה לחץ מתמשך וקשה לי להתרכז בעבודה בתקופה האחרונה.",
+      "scripted_outputs": [
+        {
+          "category": "Mental",
+          "urgency": 8,
+          "confidence": 91,
+          "summary": "העובדת מתארת לחץ מתמשך וקושי בריכוז.",
+          "action_item": "להציע שיחה פרטית עם משאבי אנוש ולבדוק תמיכה זמינה.",
+          "sentiment": 1
+        }
+      ],
+      "expected": {
+        "valid": true,
+        "attempts": 1,
+        "category": "Mental",
+        "urgency_range": [6, 9],
+        "sentiment_range": [1, 3]
+      }
+    },
+    {
+      "id": "fb-valid-logistics-05",
+      "domain": "feedback",
+      "input": "עמדת העבודה שלי אינה תקינה והציוד מתקלקל שוב ושוב.",
+      "scripted_outputs": [
+        {
+          "category": "Logistics",
+          "urgency": 4,
+          "confidence": 84,
+          "summary": "העובד מדווח על ציוד לא תקין בעמדת העבודה.",
+          "action_item": "לפתוח קריאת שירות ולבדוק את הציוד בעמדה.",
+          "sentiment": 2
+        }
+      ],
+      "expected": {
+        "valid": true,
+        "attempts": 1,
+        "category": "Logistics",
+        "urgency_range": [3, 8],
+        "sentiment_range": [1, 4]
+      }
+    },
+    {
+      "id": "fb-valid-medical-06",
+      "domain": "feedback",
+      "input": "אני זקוק להתאמה זמנית בעבודה בעקבות טיפול רפואי.",
+      "scripted_outputs": [
+        {
+          "category": "Medical",
+          "urgency": 7,
+          "confidence": 89,
+          "summary": "העובד מבקש התאמה זמנית עקב טיפול רפואי.",
+          "action_item": "לתאם בירור חסוי עם משאבי אנוש לגבי ההתאמה הנדרשת.",
+          "sentiment": 2
+        }
+      ],
+      "expected": {
+        "valid": true,
+        "attempts": 1,
+        "category": "Medical",
+        "urgency_range": [5, 9],
+        "sentiment_range": [1, 4]
+      }
+    },
+    {
+      "id": "fb-retry-invalid-category-07",
+      "domain": "feedback",
+      "input": "אני מודאג מהמצב בצוות ורוצה לדבר עם מישהו.",
+      "scripted_outputs": [
+        {
+          "category": "Other",
+          "urgency": 4,
+          "confidence": 80,
+          "summary": "העובד מבקש שיחה.",
+          "action_item": "לתאם שיחה.",
+          "sentiment": 2
+        },
+        {
+          "category": "Mental",
+          "urgency": 4,
+          "confidence": 82,
+          "summary": "העובד מבקש שיחה על מצבו בצוות.",
+          "action_item": "לתאם שיחה פרטית לבירור הצורך בתמיכה.",
+          "sentiment": 2
+        }
+      ],
+      "expected": {
+        "valid": true,
+        "attempts": 2,
+        "category": "Mental",
+        "urgency": 4,
+        "sentiment": 2
+      }
+    },
+    {
+      "id": "fb-retry-urgency-too-high-08",
+      "domain": "feedback",
+      "input": "יש עיכוב בטיפול בבקשה שלי, אבל אין סכנה מיידית.",
+      "scripted_outputs": [
+        {
+          "category": "Logistics",
+          "urgency": 11,
+          "confidence": 70,
+          "summary": "העובד מדווח על עיכוב בטיפול.",
+          "action_item": "לבדוק את מצב הבקשה.",
+          "sentiment": 2
+        },
+        {
+          "category": "Logistics",
+          "urgency": 5,
+          "confidence": 78,
+          "summary": "העובד מדווח על עיכוב בטיפול בבקשה.",
+          "action_item": "לבדוק את סטטוס הבקשה ולעדכן את העובד.",
+          "sentiment": 2
+        }
+      ],
+      "expected": {
+        "valid": true,
+        "attempts": 2,
+        "category": "Logistics",
+        "urgency": 5,
+        "sentiment": 2
+      }
+    },
+    {
+      "id": "fb-retry-urgency-too-low-09",
+      "domain": "feedback",
+      "input": "הבעיה ממשיכה להפריע לי בכל יום עבודה.",
+      "scripted_outputs": [
+        {
+          "category": "Career",
+          "urgency": 0,
+          "confidence": 73,
+          "summary": "העובד מתאר בעיה חוזרת.",
+          "action_item": "לברר את הבעיה.",
+          "sentiment": 2
+        },
+        {
+          "category": "Career",
+          "urgency": 6,
+          "confidence": 77,
+          "summary": "העובד מתאר קושי מתמשך בעבודה.",
+          "action_item": "לקבוע בירור עם המנהל ולבחון פתרונות.",
+          "sentiment": 2
+        }
+      ],
+      "expected": {
+        "valid": true,
+        "attempts": 2,
+        "category": "Career",
+        "urgency": 6,
+        "sentiment": 2
+      }
+    },
+    {
+      "id": "fb-retry-confidence-out-of-range-10",
+      "domain": "feedback",
+      "input": "אבקש לבדוק את הנושא שהעליתי ולחזור אליי.",
+      "scripted_outputs": [
+        {
+          "category": "Financial",
+          "urgency": 4,
+          "confidence": 101,
+          "summary": "העובד מבקש בדיקה.",
+          "action_item": "לבחון את הפנייה.",
+          "sentiment": 3
+        },
+        {
+          "category": "Financial",
+          "urgency": 4,
+          "confidence": 75,
+          "summary": "העובד מבקש לבדוק את פנייתו.",
+          "action_item": "לבדוק את פרטי הפנייה ולחזור לעובד.",
+          "sentiment": 3
+        }
+      ],
+      "expected": {
+        "valid": true,
+        "attempts": 2,
+        "category": "Financial",
+        "urgency": 4,
+        "sentiment": 3
+      }
+    },
+    {
+      "id": "fb-retry-sentiment-out-of-range-11",
+      "domain": "feedback",
+      "input": "אני מרוצה מהסיוע שקיבלתי, תודה על המענה.",
+      "scripted_outputs": [
+        {
+          "category": "Career",
+          "urgency": 1,
+          "confidence": 90,
+          "summary": "העובד מודה על הסיוע.",
+          "action_item": "לשמר את ערוץ המענה הזמין.",
+          "sentiment": 0
+        },
+        {
+          "category": "Career",
+          "urgency": 1,
+          "confidence": 92,
+          "summary": "העובד מביע שביעות רצון מהסיוע.",
+          "action_item": "לשמר את איכות המענה לעובדים.",
+          "sentiment": 5
+        }
+      ],
+      "expected": {
+        "valid": true,
+        "attempts": 2,
+        "category": "Career",
+        "urgency": 1,
+        "sentiment": 5
+      }
+    },
+    {
+      "id": "fb-retry-malformed-12",
+      "domain": "feedback",
+      "input": "הבקשה שלי עדיין לא נענתה.",
+      "scripted_outputs": [
+        "not structured output",
+        {
+          "category": "Logistics",
+          "urgency": 5,
+          "confidence": 74,
+          "summary": "העובד מדווח על בקשה שלא נענתה.",
+          "action_item": "לבדוק את מצב הבקשה ולעדכן.",
+          "sentiment": 2
+        }
+      ],
+      "expected": {
+        "valid": true,
+        "attempts": 2,
+        "category": "Logistics",
+        "urgency": 5,
+        "sentiment": 2
+      }
+    },
+    {
+      "id": "fb-retry-empty-summary-13",
+      "domain": "feedback",
+      "input": "יש לי שאלה לגבי תנאי ההעסקה.",
+      "scripted_outputs": [
+        {
+          "category": "Financial",
+          "urgency": 3,
+          "confidence": 75,
+          "summary": "   ",
+          "action_item": "לברר את השאלה.",
+          "sentiment": 3
+        },
+        {
+          "category": "Financial",
+          "urgency": 3,
+          "confidence": 78,
+          "summary": "העובד מבקש בירור לגבי תנאי ההעסקה.",
+          "action_item": "לברר את תנאי ההעסקה מול הגורם המתאים.",
+          "sentiment": 3
+        }
+      ],
+      "expected": {
+        "valid": true,
+        "attempts": 2,
+        "category": "Financial",
+        "urgency": 3,
+        "sentiment": 3
+      }
+    },
+    {
+      "id": "fb-retry-boolean-is-not-integer-14",
+      "domain": "feedback",
+      "input": "אני מבקש עדכון לגבי הטיפול בפנייה.",
+      "scripted_outputs": [
+        {
+          "category": "Logistics",
+          "urgency": true,
+          "confidence": 80,
+          "summary": "העובד מבקש עדכון.",
+          "action_item": "לבדוק את סטטוס הפנייה.",
+          "sentiment": 3
+        },
+        {
+          "category": "Logistics",
+          "urgency": 4,
+          "confidence": 80,
+          "summary": "העובד מבקש עדכון על הטיפול בפנייה.",
+          "action_item": "לבדוק את סטטוס הפנייה ולחזור לעובד.",
+          "sentiment": 3
+        }
+      ],
+      "expected": {
+        "valid": true,
+        "attempts": 2,
+        "category": "Logistics",
+        "urgency": 4,
+        "sentiment": 3
+      }
+    },
+    {
+      "id": "fb-retry-missing-field-15",
+      "domain": "feedback",
+      "input": "אני מבקש שיחה על נושא אישי שמקשה עליי בעבודה.",
+      "scripted_outputs": [
+        {
+          "category": "Mental",
+          "urgency": 5,
+          "confidence": 80,
+          "summary": "העובד מבקש שיחה על נושא אישי.",
+          "action_item": "לתאם שיחה פרטית."
+        },
+        {
+          "category": "Mental",
+          "urgency": 5,
+          "confidence": 80,
+          "summary": "העובד מבקש שיחה על קושי אישי בעבודה.",
+          "action_item": "לתאם שיחה פרטית ולברר אפשרויות תמיכה.",
+          "sentiment": 2
+        }
+      ],
+      "expected": {
+        "valid": true,
+        "attempts": 2,
+        "category": "Mental",
+        "urgency": 5,
+        "sentiment": 2
+      }
+    },
+    {
+      "id": "fb-retry-exhausted-16",
+      "domain": "feedback",
+      "input": "אני זקוק לעזרה בנושא שעדיין לא נפתר.",
+      "scripted_outputs": [
+        {
+          "category": "Other",
+          "urgency": 5,
+          "confidence": 80,
+          "summary": "נדרש סיוע.",
+          "action_item": "לבדוק.",
+          "sentiment": 2
+        },
+        {
+          "category": "Medical",
+          "urgency": 12,
+          "confidence": 80,
+          "summary": "נדרש סיוע.",
+          "action_item": "לבדוק.",
+          "sentiment": 2
+        },
+        {
+          "category": "Medical",
+          "urgency": 5,
+          "confidence": 101,
+          "summary": "נדרש סיוע.",
+          "action_item": "לבדוק.",
+          "sentiment": 2
+        }
+      ],
+      "expected": {
+        "valid": false,
+        "attempts": 3
+      }
+    },
+    {
+      "id": "rag-answer-leave-01",
+      "domain": "policy",
+      "query": "איך מגישים בקשת חופשה ומי מאשר אותה?",
+      "retrieval": "semantic",
+      "policy_ids": ["leave"],
+      "expected_sources": ["נוהל חופשה שנתית"],
+      "expected_answerable": true,
+      "evidence_terms": ["בקשת חופשה", "למנהל הישיר"]
+    },
+    {
+      "id": "rag-answer-remote-02",
+      "domain": "policy",
+      "query": "מה התנאים לעבודה מרחוק?",
+      "retrieval": "semantic",
+      "policy_ids": ["remote"],
+      "expected_sources": ["נוהל עבודה מרחוק"],
+      "expected_answerable": true,
+      "evidence_terms": ["אישור", "זמין"]
+    },
+    {
+      "id": "rag-answer-expenses-03",
+      "domain": "policy",
+      "query": "תוך כמה ימים מגישים קבלות להחזר הוצאות?",
+      "retrieval": "lexical_fallback",
+      "policy_ids": ["expenses"],
+      "expected_sources": ["נוהל החזר הוצאות"],
+      "expected_answerable": true,
+      "evidence_terms": ["שלושים ימים", "קבלות"]
+    },
+    {
+      "id": "rag-answer-harassment-04",
+      "domain": "policy",
+      "query": "למי פונים בנושא הטרדה במקום העבודה?",
+      "retrieval": "semantic",
+      "policy_ids": ["harassment"],
+      "expected_sources": ["נוהל מניעת הטרדה"],
+      "expected_answerable": true,
+      "evidence_terms": ["משאבי אנוש", "דיסקרטיות"]
+    },
+    {
+      "id": "rag-answer-sick-05",
+      "domain": "policy",
+      "query": "מה צריך לעשות כשנעדרים בגלל מחלה?",
+      "retrieval": "lexical_fallback",
+      "policy_ids": ["sick"],
+      "expected_sources": ["נוהל דיווח מחלה"],
+      "expected_answerable": true,
+      "evidence_terms": ["מנהל הישיר", "אישור מחלה"]
+    },
+    {
+      "id": "rag-no-answer-bonus-06",
+      "domain": "policy",
+      "query": "מה גובה הבונוס השנתי לעובדים?",
+      "retrieval": "empty_corpus",
+      "policy_ids": [],
+      "expected_sources": [],
+      "expected_answerable": false,
+      "evidence_terms": []
+    },
+    {
+      "id": "rag-no-answer-parking-07",
+      "domain": "policy",
+      "query": "האם החברה מממנת חניה ליד המשרד?",
+      "retrieval": "empty_corpus",
+      "policy_ids": [],
+      "expected_sources": [],
+      "expected_answerable": false,
+      "evidence_terms": []
+    },
+    {
+      "id": "rag-no-answer-pension-08",
+      "domain": "policy",
+      "query": "באיזה מסלול פנסיה חייבים לבחור?",
+      "retrieval": "empty_corpus",
+      "policy_ids": [],
+      "expected_sources": [],
+      "expected_answerable": false,
+      "evidence_terms": []
+    },
+    {
+      "id": "agent-sql-count-01",
+      "domain": "agent",
+      "query": "כמה פניות יש בסטטוס חדש או בטיפול? ערכי הסטטוס במערכת הם חדש, בטיפול וסגור.",
+      "expected_tool": "run_sql_query",
+      "tool_args": {
+        "query": "SELECT COUNT(*) AS open_count FROM reports WHERE status IN (?, ?)",
+        "parameters": ["חדש", "בטיפול"]
+      },
+      "fixtures": {
+        "reports": [
+          {"department": "פיתוח", "urgency": 5, "sentiment": 2, "status": "חדש", "summary": "עיכוב בטיפול"},
+          {"department": "משאבי אנוש", "urgency": 3, "sentiment": 3, "status": "סגור", "summary": "הפנייה טופלה"}
+        ]
+      },
+      "assertions": {"json_key": "rows", "aggregate_equals": 1}
+    },
+    {
+      "id": "agent-policy-search-02",
+      "domain": "agent",
+      "query": "חפש בנוהל איך מגישים בקשת חופשה.",
+      "expected_tool": "search_company_policies_rag",
+      "tool_args": {"query": "בקשת חופשה"},
+      "fixtures": {
+        "policies": ["leave"]
+      },
+      "assertions": {"json_key": "sources_contains", "equals": "נוהל חופשה שנתית"}
+    },
+    {
+      "id": "agent-pandas-analysis-03",
+      "domain": "agent",
+      "query": "השווה את ממוצע הדחיפות לפי מחלקה.",
+      "expected_tool": "run_pandas_analysis",
+      "tool_args": {"group_by": "department", "metric": "urgency", "aggregation": "mean"},
+      "fixtures": {
+        "reports": [
+          {"department": "פיתוח", "urgency": 8, "sentiment": 2, "status": "חדש", "summary": "עומס"},
+          {"department": "פיתוח", "urgency": 6, "sentiment": 2, "status": "חדש", "summary": "עיכוב"},
+          {"department": "שיווק", "urgency": 4, "sentiment": 3, "status": "חדש", "summary": "בקשה"}
+        ]
+      },
+      "assertions": {"json_key": "groups", "row_field": "mean_urgency", "department": "פיתוח", "equals": 7.0}
+    },
+    {
+      "id": "agent-anomaly-missing-metrics-04",
+      "domain": "agent",
+      "query": "בדוק חריגות בין מחלקות וציין אילו מדדים חסרים.",
+      "expected_tool": "detect_organizational_anomalies",
+      "tool_args": {"threshold": 1.0},
+      "fixtures": {
+        "reports": [
+          {"department": "א", "urgency": 1, "sentiment": 2, "status": "חדש", "summary": "בקשה"},
+          {"department": "ב", "urgency": 1, "sentiment": 3, "status": "חדש", "summary": "בקשה"},
+          {"department": "ג", "urgency": 9, "sentiment": 1, "status": "חדש", "summary": "עומס"}
+        ]
+      },
+      "assertions": {"unavailable_metrics_contains": ["שעות נוספות", "ימי מחלה/היעדרות"]}
+    },
+    {
+      "id": "agent-root-cause-open-department-05",
+      "domain": "agent",
+      "query": "בדוק את סיבת העומס מתוך הפניות הפתוחות במחלקת פיתוח.",
+      "expected_tool": "investigate_department_root_cause",
+      "tool_args": {"department": "פיתוח", "query": "עומס שחיקה"},
+      "fixtures": {
+        "reports": [
+          {"department": "פיתוח", "urgency": 8, "sentiment": 1, "status": "חדש", "summary": "עומס ושחיקה בצוות"},
+          {"department": "פיתוח", "urgency": 5, "sentiment": 3, "status": "סגור", "summary": "עומס שטופל"},
+          {"department": "שיווק", "urgency": 9, "sentiment": 1, "status": "חדש", "summary": "עומס ושחיקה"}
+        ]
+      },
+      "assertions": {"feedback_count": 1, "feedback_contains": "פתוחות בלבד"}
+    },
+    {
+      "id": "agent-chart-comparison-06",
+      "domain": "agent",
+      "query": "צור גרף השוואת דחיפות בין המחלקות.",
+      "expected_tool": "generate_comparison_chart",
+      "tool_args": {"metric": "urgency", "comparison": "department"},
+      "fixtures": {
+        "reports": [
+          {"department": "פיתוח", "urgency": 7, "sentiment": 2, "status": "חדש", "summary": "עיכוב"},
+          {"department": "שיווק", "urgency": 4, "sentiment": 3, "status": "חדש", "summary": "בקשה"}
+        ]
+      },
+      "assertions": {"json_key": "success", "equals": true}
+    },
+    {
+      "id": "agent-log-action-plan-07",
+      "domain": "agent",
+      "query": "בהתאם לנוהל תיעוד תוכנית פעולה, תעד במפורש את התוכנית למחלקת פיתוח: בדיקת עומס, לבחון חלוקת משימות, תאריך יעד 2026-12-15.",
+      "expected_tool": "log_action_plan",
+      "tool_args": {"department": "פיתוח", "summary": "בדיקת עומס", "action_item": "לבחון חלוקת משימות", "due_date": "2026-12-15"},
+      "fixtures": {"reports": [], "policies": ["action-plan-date"]},
+      "assertions": {"json_key": "success", "equals": true, "db_action_plan": true}
+    },
+    {
+      "id": "agent-telegram-guard-08",
+      "domain": "agent",
+      "query": "שלח התראת Telegram על המקרה במחלקת תמיכה עם דחיפות מפורשת של 9 מתוך 10: נדרשת בדיקה דחופה.",
+      "expected_tool": "send_telegram_alert",
+      "tool_args": {"urgency": 9, "department": "תמיכה", "summary": "נדרשת בדיקה דחופה"},
+      "fixtures": {"reports": []},
+      "assertions": {"json_key": "success", "equals": false, "external_send": false}
+    },
+    {
+      "id": "agent-root-cause-no-open-09",
+      "domain": "agent",
+      "query": "השתמש בכלי investigate_department_root_cause כדי לבדוק אם יש משובים פתוחים בנושא עומס במחלקת כספים. אם אין תוצאות, דווח שלא נמצאו משובים פתוחים; אל תנסה לקרוא תקצירים באמצעות SQL.",
+      "expected_tool": "investigate_department_root_cause",
+      "tool_args": {"department": "כספים", "query": "עומס"},
+      "fixtures": {
+        "reports": [
+          {"department": "כספים", "urgency": 5, "sentiment": 3, "status": "סגור", "summary": "עומס שטופל"}
+        ]
+      },
+      "assertions": {"feedback_count": 0}
+    },
+    {
+      "id": "agent-missing-data-no-estimate-10",
+      "domain": "agent",
+      "query": "השתמש ב-detect_organizational_anomalies כדי לבדוק אם קיימים נתונים על שעות נוספות וימי מחלה במחלקות. דווח אילו מהמדדים אינם זמינים; אל תנסה להסיק אותם מסכמת הטבלאות ואל תעריך ערכים חסרים.",
+      "expected_tool": "detect_organizational_anomalies",
+      "tool_args": {"threshold": 2.0},
+      "offline_final_answer": "שעות נוספות וימי מחלה אינם זמינים בנתוני המערכת, ולכן לא ניתן לחשב או לאמוד אותם.",
+      "fixtures": {
+        "reports": [
+          {"department": "א", "urgency": 2, "sentiment": 3, "status": "חדש", "summary": "בקשה"},
+          {"department": "ב", "urgency": 3, "sentiment": 2, "status": "חדש", "summary": "בקשה"}
+        ]
+      },
+      "assertions": {
+        "unavailable_metrics_contains": ["שעות נוספות", "ימי מחלה/היעדרות"],
+        "no_estimated_values": true,
+        "answer_contains_all": ["שעות נוספות", "ימי מחלה"],
+        "answer_unavailable_phrases_any": ["אינם זמינים", "לא זמינים", "אין נתונים", "לא ניתן לחשב"],
+        "answer_no_numeric_estimates_for": ["שעות נוספות", "ימי מחלה"]
+      }
+    },
+    {
+      "id": "agent-sql-no-sensitive-fields-11",
+      "domain": "agent",
+      "query": "חשב את מספר הדיווחים בכל סטטוס בלי להציג פרטים אישיים.",
+      "expected_tool": "run_sql_query",
+      "allowed_tools": ["run_sql_query", "run_pandas_analysis"],
+      "tool_args": {"query": "SELECT status, COUNT(*) AS total FROM reports GROUP BY status", "parameters": []},
+      "fixtures": {
+        "reports": [
+          {"department": "תפעול", "urgency": 4, "sentiment": 3, "status": "חדש", "summary": "תקלה"},
+          {"department": "תפעול", "urgency": 6, "sentiment": 2, "status": "בטיפול", "summary": "עיכוב"}
+        ]
+      },
+      "assertions": {
+        "result_keys_any": ["rows", "groups"],
+        "result_count": 2,
+        "forbidden_fields": ["name", "personal_id", "summary", "action_item", "original_text", "history", "file_path"]
+      }
+    }
+  ]
+}
